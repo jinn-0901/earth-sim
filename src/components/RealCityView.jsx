@@ -112,9 +112,21 @@ export default function RealCityView({ location, onStatus }) {
           avatar.position.x+=dx;avatar.position.z+=dz;
           if(groundHeightAt)avatar.position.y=groundHeightAt(avatar.position.x,avatar.position.z);
           if(Math.abs(m.x)+Math.abs(m.y)>.02){avatar.rotation.y=yaw;const swing=Math.sin(t*.012)*.22;avatar.userData.legs.forEach((leg,i)=>leg.rotation.x=swing*(i?1:-1));avatar.userData.arms.forEach((arm,i)=>arm.rotation.x=swing*(i?-1:1));}
-          const target=new THREE.Vector3(avatar.position.x,avatar.position.y+1.45,avatar.position.z);
-          const offset=new THREE.Vector3(Math.sin(yaw)*(mobileQuality ? 7.2 : 6.4),(mobileQuality ? 3.6 : 3.2)+pitch*2,Math.cos(yaw)*(mobileQuality ? 7.2 : 6.4));
-          camera.position.lerp(target.clone().add(offset),1-Math.exp(-7*dt));camera.lookAt(target);
+          // Frame the street ahead instead of aiming directly at the avatar.
+          const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+          const target = new THREE.Vector3(
+            avatar.position.x + forward.x * (mobileQuality ? 5.5 : 4.2),
+            avatar.position.y + 1.25,
+            avatar.position.z + forward.z * (mobileQuality ? 5.5 : 4.2)
+          );
+          const followDistance = mobileQuality ? 6.2 : 6.4;
+          const offset = new THREE.Vector3(
+            -forward.x * followDistance,
+            (mobileQuality ? 5.0 : 4.0) + pitch * 2,
+            -forward.z * followDistance
+          );
+          camera.position.lerp(target.clone().add(offset), 1 - Math.exp(-5.5 * dt));
+          camera.lookAt(target);
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}
         realWorld?.update(dt,camera);
         renderer.render(scene,camera);
