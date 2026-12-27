@@ -88,8 +88,16 @@ function makeRibbon(points, width, y, material, parent) {
   geo.setIndex(indices); geo.computeVertexNormals();
   parent.add(new THREE.Mesh(geo, material));
 }
+function smoothPath(points, steps = 4) {
+  if (points.length < 3) return points;
+  const curve = new THREE.CatmullRomCurve3(
+    points.map(p => new THREE.Vector3(p[0], 0, p[1])),
+    false, "centripetal"
+  );
+  return curve.getPoints((points.length - 1) * steps).map(p => [p.x, p.z]);
+}
 function addRoad(way, origin, roads, ground) {
-  const pts = (way.geometry || []).map(p => toLocal(p, origin));
+  const pts = smoothPath((way.geometry || []).map(p => toLocal(p, origin)));
   if (pts.length < 2) return;
   const kind = way.tags.highway || "residential";
   const widths = { motorway: 15, trunk: 13, primary: 11, secondary: 9, tertiary: 7, residential: 6.2, unclassified: 5.5, service: 4.2, living_street: 5, pedestrian: 4.5, footway: 2.1, path: 1.8, cycleway: 2.4 };
