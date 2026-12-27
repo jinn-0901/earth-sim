@@ -143,24 +143,74 @@ function walls(pts, from, to, offset, floorSpan, mat, parent) {
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
 }
+function pointInPolygon(point, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j];
+    if ((a[1] > point[1]) !== (b[1] > point[1]) &&
+      point[0] < (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
 function addBuilding(way, origin, index, buildings, architecture) {
   const pts = (way.geometry || []).map(p => toLocal(p, origin));
   if (pts.length > 2 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < .2) pts.pop();
   if (pts.length < 3 || pts.length > 120) return;
   const area = polygonArea(pts);
-  if (area < 14 || area > 40000) return;
+  if (area < 8 || area > 40000) return;
   const tags = way.tags || {}, type = category(tags), m = materials();
   if (!palettes[type]) return;
-  const levels = parseFloat(tags["building:levels"]), tagged = parseFloat(tags.height);
-  const guess = type === "commercial" ? 5 + Math.floor(seeded(index) * 10) : type === "apartment" ? 8 + Math.floor(seeded(index) * 10) : 2 + Math.floor(seeded(index) * 4);
-  const height = clamp(tagged > 3 ? tagged : (levels > 0 ? levels : guess) * 3.15, 4.5, 250);
-  const style = height > 30 || type === "commercial" ? m.glass : seeded(index + 2) < .5 ? m.brick : m.stone;
-  const ground = Math.min(4, height), offset = Math.floor(seeded(index + 7) * 8) * 3;
-  walls(pts, 0, ground, offset, ground, m.shops[index % 3], architecture);
-  if (height > ground) walls(pts, ground, height, offset, 25.2, style[index % 2], architecture);
+
+  const levels = parseFloat(tags["building:levels"]);
+  const taggedHeight = parseFloat(tags.height);
+  const guess = type === "commercial" ? 5 + Math.floor(seeded(index) * 10) :
+    type === "apartment" ? 8 + Math.floor(seeded(index) * 10) :
+    2 + Math.floor(seeded(index) * 4);
+  const height = clamp(taggedHeight > 2 ? taggedHeight :
+    (levels > 0 ? levels : guess) * 3.15, 3.2, 250);
+  const minHeight = clamp(parseFloat(tags.min_height) || 0, 0, height - 2);
+  const roofShape = String(tags["roof:shape"] || "flat").toLowerCase();
+  const taggedRoofHeight = parseFloat(tags["roof:height"]);
+  const roofHeight = clamp(taggedRoofHeight > 0 ? taggedRoofHeight :
+    (roofShape !== "flat" ? Math.min(3.5, height * .12) : 0), 0, Math.min(12, height * .3));
+  const wallTop = Math.max(minHeight + 1, height - roofHeight);
+  const materialTag = String(tags["building:material"] || tags.material || "").toLowerCase();
+  const isGlass = /glass|curtain_wall/.test(materialTag) || type === "commercial" || height > 45;
+  const style = isGlass ? m.glass : /brick/.test(materialTag) ? m.brick :
+    /stone|concrete/.test(materialTag) ? m.stone :
+    seeded(index + 2) < .5 ? m.brick : m.stone;
+  const facadeMat = style[index % 2].clone();
+  const facadeColor = tags["building:colour"] || tags["building:color"] || tags.colour;
+  if (facadeColor) {
+    try { facadeMat.color.set(facadeColor); } catch (_) {}
+  }
+
+  const hasShopfront = !!(tags.shop || tags.retail || tags.amenity ||
+    tags.office || tags.building === "commercial" || tags.building === "retail");
+  const groundMat = hasShopfront ? m.shops[index % m.shops.length] : facadeMat;
+  const roofMaterialTag = String(tags["roof:material"] || "").toLowerCase();
+  const roofColor = tags["roof:colour"] || tags["roof:color"];
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: roofColor || (/metal|tin/.test(roofMaterialTag) ? "#687276" :
+      /tile|terracotta/.test(roofMaterialTag) ? "#884d3d" :
+      /slate/.test(roofMaterialTag) ? "#51565c" : "#777b7c"),
+    roughness: /metal/.test(roofMaterialTag) ? .55 : .92,
+    side: THREE.DoubleSide
+  });
+
+  const offset = Math.floor(seeded(index + 7) * 8) * 3;
+  if (minHeight > 0) walls(pts, 0, minHeight, offset, 25.2, facadeMat, architecture);
+  walls(pts, minHeight, wallTop, offset, 25.2, groundMat, architecture);
+  if (height > wallTop) walls(pts, wallTop, height, offset, 25.2, facadeMat, architecture);
+
   const shape = shapeFrom(pts);
-  const roofGeo = new THREE.ShapeGeometry(shape); roofGeo.rotateX(-Math.PI / 2);
-  const roof = new THREE.Mesh(roofGeo, m.snow); roof.position.y = height + .05; architecture.add(roof);
+  const roofGeo = new THREE.ShapeGeometry(shape);
+  roofGeo.rotateX(-Math.PI / 2);
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.position.y = height + .035;
+  architecture.add(roof);
+
+  // Building-part objects carry their own base elevation and can form stepped building masses.
   buildings.push(pts);
 }
 function addPark(way, origin, parks) {
@@ -315,13 +365,26 @@ function addStreetLife(scene, roads) {
 export async function buildCity(scene, location, signal, status) {
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
-  const query = `[out:json][timeout:45];(way["building"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox}););out body geom;`;
+  const query = `[out:json][timeout:45];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox}););out body geom;`;
   const response = await fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query), signal });
   if (!response.ok) throw new Error("지도 데이터 서버에 연결하지 못했습니다.");
   const data = await response.json();
   if (signal.aborted) return null;
   status?.("도시 형태와 건축물 구성 중");
-  const ways = data.elements || [], roadsData = ways.filter(w => w.tags?.highway), buildingData = ways.filter(w => w.tags?.building);
+  const ways = data.elements || [], roadsData = ways.filter(w => w.tags?.highway);
+  const partWays = ways.filter(w => w.tags?.["building:part"] && w.tags["building:part"] !== "no");
+  const partCenters = partWays.map(w => {
+    const pts = (w.geometry || []).map(p => toLocal(p, location));
+    return pts.length ? [pts.reduce((s, p) => s + p[0], 0) / pts.length,
+      pts.reduce((s, p) => s + p[1], 0) / pts.length] : null;
+  }).filter(Boolean);
+  const buildingOutlines = ways.filter(w => w.tags?.building && !w.tags?.["building:part"]);
+  // If detailed parts exist inside an outline, render those instead of stacking a duplicate parent shell.
+  const parentOutlines = buildingOutlines.filter(w => {
+    const polygon = (w.geometry || []).map(p => toLocal(p, location));
+    return !partCenters.some(center => pointInPolygon(center, polygon));
+  });
+  const buildingData = [...partWays, ...parentOutlines];
   const ground = new THREE.Group(), parks = new THREE.Group(), architecture = new THREE.Group();
   scene.add(ground, parks, architecture);
   const roads = [], buildings = [];
