@@ -1,9 +1,5 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildCity } from "../engine/WorldBuilder";
 import { applyRealWorld } from "../engine/RealWorld";
 
@@ -30,19 +26,15 @@ export default function RealCityView({ location, onStatus }) {
   useEffect(() => {
     const worldLocation = { lat, lon, label };
     const el=host.current; if(!el)return;
-    let renderer,composer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null;
+    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null;
     const abort=new AbortController();
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#35406b"); scene.fog=new THREE.FogExp2("#35406b",.0022);
       camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,2400);
-      renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance",alpha:false});
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25)); renderer.setSize(el.clientWidth,el.clientHeight);
+      renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power",alpha:false,depth:true,stencil:false});
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.08;
       renderer.shadowMap.enabled=false; renderer.shadowMap.type=THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
-      composer=new EffectComposer(renderer);
-      composer.addPass(new RenderPass(scene,camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(el.clientWidth,el.clientHeight),.45,.4,.8));
-      composer.addPass(new OutputPass());
       const hemi=new THREE.HemisphereLight(0x9db4ff,0x5a4636,1.3);scene.add(hemi);
       const sun=new THREE.DirectionalLight(0xff9f7a,0.8);sun.position.set(-180,260,110);sun.castShadow=true;
       sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-420;sun.shadow.camera.right=420;sun.shadow.camera.top=420;sun.shadow.camera.bottom=-420;sun.shadow.camera.far=900;sun.shadow.bias=-.00015;scene.add(sun);
@@ -67,7 +59,7 @@ export default function RealCityView({ location, onStatus }) {
       const keydown=e=>{if(e.target.tagName==="INPUT")return;if(["KeyW","ArrowUp"].includes(e.code))move.current.y=1;if(["KeyS","ArrowDown"].includes(e.code))move.current.y=-1;if(["KeyA","ArrowLeft"].includes(e.code))move.current.x=-1;if(["KeyD","ArrowRight"].includes(e.code))move.current.x=1;if(e.code.startsWith("Shift"))move.current.fast=1;};
       const keyup=e=>{if(["KeyW","ArrowUp","KeyS","ArrowDown"].includes(e.code))move.current.y=0;if(["KeyA","ArrowLeft","KeyD","ArrowRight"].includes(e.code))move.current.x=0;if(e.code.startsWith("Shift"))move.current.fast=0;};
       window.addEventListener("keydown",keydown);window.addEventListener("keyup",keyup);
-      observer=new ResizeObserver(()=>{if(!el.clientWidth||!el.clientHeight)return;camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);composer.setSize(el.clientWidth,el.clientHeight);});observer.observe(el);
+      observer=new ResizeObserver(()=>{if(!el.clientWidth||!el.clientHeight)return;camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);});observer.observe(el);
       const tick=t=>{
         raf=requestAnimationFrame(tick);const dt=last?Math.min((t-last)/1000,.04):0;last=t;simulation?.update(dt,t);
         if(avatar){
@@ -80,7 +72,7 @@ export default function RealCityView({ location, onStatus }) {
           camera.position.lerp(target.clone().add(offset),1-Math.exp(-7*dt));camera.lookAt(target);
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}
         realWorld?.update(dt,camera);
-        composer.render();
+        renderer.render(scene,camera);
       };
       raf=requestAnimationFrame(tick);
       return ()=>{

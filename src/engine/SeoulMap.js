@@ -352,70 +352,24 @@ function createDaelimWarehouse(tile, building, originEast, originNorth, groundOf
 }
 
 function createProps(tile, props, originEast, originNorth, groundOffset, parent) {
-  const mats = {
-    trunk: new THREE.MeshStandardMaterial({ color: "#57402d", roughness: 1 }),
-    leaf: new THREE.MeshStandardMaterial({ color: "#486b43", roughness: 1 }),
-    metal: new THREE.MeshStandardMaterial({ color: "#4b5558", metalness: .45, roughness: .55 }),
-    glass: new THREE.MeshStandardMaterial({ color: "#8aa8b1", roughness: .35, transparent: true, opacity: .55 }),
-    body: new THREE.MeshStandardMaterial({ color: "#9dabb0", roughness: .62 }),
-    tire: new THREE.MeshStandardMaterial({ color: "#202326", roughness: .95 }),
-    lamp: new THREE.MeshStandardMaterial({ color: "#ffe2a5", emissive: "#ffbd65", emissiveIntensity: .7 })
-  };
-  const cylinder = new THREE.CylinderGeometry(.09, .12, 1, 7);
-  const treeCrown = new THREE.IcosahedronGeometry(.75, 1);
-  const pole = new THREE.CylinderGeometry(.045, .06, 5, 7);
-  const carBody = new THREE.BoxGeometry(1.8, .62, 3.7);
-  const carCabin = new THREE.BoxGeometry(1.48, .68, 1.8);
-  const wheel = new THREE.CylinderGeometry(.28, .28, .16, 10);
-  wheel.rotateZ(Math.PI / 2);
-  for (const p of props.slice(0, 1600)) {
-    const [x, z] = worldPoint(tile, p.x, p.z, originEast, originNorth);
-    const scale = Math.max(.35, Math.min(4, p.scale || 1));
-    const group = new THREE.Group();
-    group.position.set(x, p.y - groundOffset, z);
-    group.rotation.y = -p.angle;
-    group.scale.setScalar(scale);
-    if (p.type === 0 || p.type === 7) {
-      const h = p.type === 7 ? 4.2 : 3.2;
-      const stem = new THREE.Mesh(cylinder, mats.trunk); stem.scale.set(.7, h, .7); stem.position.y = h / 2; group.add(stem);
-      const crown = new THREE.Mesh(treeCrown, mats.leaf); crown.scale.set(1.15, 1.25, 1.15); crown.position.y = h + .3; group.add(crown);
-    } else if (p.type === 1 || p.type === 6) {
-      const m = new THREE.Mesh(pole, mats.metal); m.position.y = 2.5; group.add(m);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, .07, .07), mats.metal); arm.position.set(.45, 4.8, 0); group.add(arm);
-      if (p.type === 1) { const bulb = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), mats.lamp); bulb.position.set(.9, 4.72, 0); group.add(bulb); }
-    } else if (p.type === 2) {
-      const m = new THREE.Mesh(pole, mats.metal); m.position.y = 2.5; group.add(m);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(.35, .9, .24), mats.metal); head.position.set(.12, 4.25, 0); group.add(head);
-      for (let i = 0; i < 3; i++) { const light = new THREE.Mesh(new THREE.SphereGeometry(.075, 8, 6), new THREE.MeshBasicMaterial({ color: ["#e44b43", "#e2bb4c", "#4c9d61"][i] })); light.position.set(.12, 4.52 - i * .27, .13); group.add(light); }
-    } else if (p.type === 3) {
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.7, .12, .9), mats.metal); roof.position.y = 2.35; group.add(roof);
-      for (const x0 of [-1.2, 1.2]) { const leg = new THREE.Mesh(pole, mats.metal); leg.scale.set(.45, .45, .45); leg.position.set(x0, 1.15, 0); group.add(leg); }
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.5, .06), mats.glass); panel.position.set(0, 1.3, -.35); group.add(panel);
-    } else if (p.type === 4) {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, .35, 2.4), mats.metal); base.position.y = .18; group.add(base);
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.3, .18, 2.5), mats.glass); canopy.position.y = 2.1; group.add(canopy);
-      for (const x0 of [-1.35, 1.35]) for (const z0 of [-.95, .95]) { const leg = new THREE.Mesh(pole, mats.metal); leg.scale.set(.35, .42, .35); leg.position.set(x0, 1, z0); group.add(leg); }
-    } else if (p.type === 5) {
-      const body = new THREE.Mesh(carBody, mats.body); body.position.y = .72; group.add(body);
-      const cabin = new THREE.Mesh(carCabin, mats.glass); cabin.position.set(0, 1.28, -.1); group.add(cabin);
-      for (const x0 of [-.92, .92]) for (const z0 of [-1.2, 1.2]) { const w = new THREE.Mesh(wheel, mats.tire); w.position.set(x0, .42, z0); group.add(w); }
-    }
-    if (group.children.length) parent.add(group);
-  }
+  const geometry={tree:new THREE.IcosahedronGeometry(.85,0),pole:new THREE.CylinderGeometry(.055,.075,4.8,5),signal:new THREE.BoxGeometry(.32,.9,.24),shelter:new THREE.BoxGeometry(2.4,1.9,.8),subway:new THREE.BoxGeometry(2.8,1.7,2.1),car:new THREE.BoxGeometry(1.65,.8,3.2)};
+  const material={tree:new THREE.MeshStandardMaterial({color:'#486b43',roughness:1}),pole:new THREE.MeshStandardMaterial({color:'#4b5558',metalness:.35,roughness:.7}),signal:new THREE.MeshStandardMaterial({color:'#343b3d',roughness:.7}),shelter:new THREE.MeshStandardMaterial({color:'#7c969d',roughness:.45,transparent:true,opacity:.82}),subway:new THREE.MeshStandardMaterial({color:'#65777a',roughness:.55}),car:new THREE.MeshStandardMaterial({color:'#8b989d',roughness:.6,metalness:.12})};
+  let count=0;
+  for(const p of props){if(count>=450)break;const key=p.type===0||p.type===7?'tree':p.type===1||p.type===6?'pole':p.type===2?'signal':p.type===3?'shelter':p.type===4?'subway':p.type===5?'car':null;if(!key)continue;
+    const [x,z]=worldPoint(tile,p.x,p.z,originEast,originNorth),mesh=new THREE.Mesh(geometry[key],material[key]),scale=Math.max(.45,Math.min(2.8,p.scale||1));
+    mesh.position.set(x,p.y-groundOffset+(key==='tree'?.8:key==='pole'?2.4:key==='car'?.4:.9),z);mesh.rotation.y=-p.angle;mesh.scale.set(key==='pole'?.8:scale,key==='pole'?scale:scale,key==='pole'?.8:scale);parent.add(mesh);count++;}
 }
-
 export async function loadSeoulMap(scene, location, signal, status) {
   const east = (location.lon - 126.978) * 88237.4;
   const north = (location.lat - 37.5665) * 110574;
   const centerX = Math.floor(east / 500), centerZ = Math.floor(north / 500);
   status?.("서울 3D 지형·건물 데이터 불러오는 중");
-  const requests = [];
-  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-    requests.push(fetchChunk(centerX + dx, centerZ + dz, signal));
-  }
-  const settled = await Promise.allSettled(requests);
-  if (signal.aborted) return null;
-  const chunks = settled.filter(r => r.status === "fulfilled" && r.value).map(r => r.value);
+  const coords=[];
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)coords.push({ix:centerX+dx,iz:centerZ+dz,d:(centerX+dx+.5)**2+(centerZ+dz+.5)**2});
+  coords.sort((a,b)=>a.d-b.d);
+  const chunks=[];
+  for(const c of coords.slice(0,4)){if(signal.aborted)return null;try{const tile=await fetchChunk(c.ix,c.iz,signal);if(tile)chunks.push(tile);}catch(error){if(error.name==="AbortError")throw error;}}
+  if(signal.aborted)return null;
   if (!chunks.length) return null;
 
   const groundOffset = groundHeightAtOrigin(chunks);
@@ -466,14 +420,14 @@ export async function loadSeoulMap(scene, location, signal, status) {
     }
     if (daelimDistance > 65) daelimTarget = null;
   }
-  for (const item of allBuildings.slice(0, 2400)) {
+  for (const item of allBuildings.slice(0, 800)) {
     if (item === daelimTarget) createDaelimWarehouse(item.tile, item.building, east, north, groundOffset, architecture, footprints);
     else createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints);
   }
   let propCount = 0;
   for (const tile of chunks) {
-    if (propCount >= 3200) break;
-    const remaining = Math.max(0, 3200 - propCount);
+    if (propCount >= 450) break;
+    const remaining = Math.max(0, 450 - propCount);
     createProps(tile, tile.props.slice(0, remaining), east, north, groundOffset, parks);
     propCount += Math.min(tile.props.length, remaining);
   }
