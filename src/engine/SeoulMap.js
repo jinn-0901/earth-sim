@@ -556,10 +556,11 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
   parent.add(walls);
   if (detailed) addDetailedFacade(points, bottom, top, wallType, building.variant, parent);
 
-  const roofPositions = [];
-  points.forEach(p => roofPositions.push(p[0], top + .025, p[1]));
+  const roofPositions = [], roofUvs = [];
+  points.forEach(p => { roofPositions.push(p[0], top + .025, p[1]); roofUvs.push(p[0] / 12, p[1] / 12); });
   const roofGeometry = new THREE.BufferGeometry();
   roofGeometry.setAttribute("position", new THREE.Float32BufferAttribute(roofPositions, 3));
+  roofGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(roofUvs, 2));
   const roofIndices = building.roofIndices.filter(i => i < points.length);
   if (roofIndices.length >= 3) roofGeometry.setIndex(roofIndices);
   else {
