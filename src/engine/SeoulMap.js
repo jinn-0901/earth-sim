@@ -381,12 +381,47 @@ function createDaelimWarehouse(tile, building, originEast, originNorth, groundOf
 }
 
 function createProps(tile, props, originEast, originNorth, groundOffset, parent) {
-  const geometry={tree:new THREE.IcosahedronGeometry(.85,0),pole:new THREE.CylinderGeometry(.055,.075,4.8,5),signal:new THREE.BoxGeometry(.32,.9,.24),shelter:new THREE.BoxGeometry(2.4,1.9,.8),subway:new THREE.BoxGeometry(2.8,1.7,2.1),car:new THREE.BoxGeometry(1.65,.8,3.2)};
-  const material={tree:new THREE.MeshStandardMaterial({color:'#486b43',roughness:1}),pole:new THREE.MeshStandardMaterial({color:'#4b5558',metalness:.35,roughness:.7}),signal:new THREE.MeshStandardMaterial({color:'#343b3d',roughness:.7}),shelter:new THREE.MeshStandardMaterial({color:'#7c969d',roughness:.45,transparent:true,opacity:.82}),subway:new THREE.MeshStandardMaterial({color:'#65777a',roughness:.55}),car:new THREE.MeshStandardMaterial({color:'#8b989d',roughness:.6,metalness:.12})};
-  let count=0;
-  for(const p of props){if(count>=450)break;const key=p.type===0||p.type===7?'tree':p.type===1||p.type===6?'pole':p.type===2?'signal':p.type===3?'shelter':p.type===4?'subway':p.type===5?'car':null;if(!key)continue;
-    const [x,z]=worldPoint(tile,p.x,p.z,originEast,originNorth),mesh=new THREE.Mesh(geometry[key],material[key]),scale=Math.max(.45,Math.min(2.8,p.scale||1));
-    mesh.position.set(x,p.y-groundOffset+(key==='tree'?.8:key==='pole'?2.4:key==='car'?.4:.9),z);mesh.rotation.y=-p.angle;mesh.scale.set(key==='pole'?.8:scale,key==='pole'?scale:scale,key==='pole'?.8:scale);parent.add(mesh);count++;}
+  const records = props.map(p => {
+    const [x, z] = worldPoint(tile, p.x, p.z, originEast, originNorth);
+    return { type:p.type, x, z, y:p.y-groundOffset, angle:-p.angle, scale:Math.max(.45,Math.min(2.8,p.scale||1)) };
+  });
+  const dummy = new THREE.Object3D();
+  const add = (items, geometry, material, transform) => {
+    if (!items.length) return;
+    const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+    items.forEach((item,i)=>{transform(item,dummy);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
+    mesh.count=items.length;mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=true;parent.add(mesh);
+  };
+  const trees=records.filter(p=>p.type===0||p.type===7);
+  const lamps=records.filter(p=>p.type===1),signals=records.filter(p=>p.type===2);
+  const shelters=records.filter(p=>p.type===3),subways=records.filter(p=>p.type===4);
+  const cars=records.filter(p=>p.type===5),poles=records.filter(p=>p.type===6);
+  const trunkGeo=new THREE.CylinderGeometry(.12,.19,2.2,6),trunkMat=new THREE.MeshStandardMaterial({color:"#65513e",roughness:1});
+  const crownGeo=new THREE.IcosahedronGeometry(1,1);
+  const crownMats=["#426647","#58794d","#71845a"].map(color=>new THREE.MeshStandardMaterial({color,roughness:1}));
+  add(trees,trunkGeo,trunkMat,(p,d)=>{const s=p.scale*(p.type===7?1.35:1);d.position.set(p.x,p.y+1.1*s,p.z);d.rotation.y=p.angle;d.scale.set(s,s,s);});
+  crownMats.forEach((mat,v)=>add(trees.filter((_,i)=>i%3===v),crownGeo,mat,(p,d)=>{const s=p.scale*(p.type===7?1.45:1);d.position.set(p.x,p.y+2.75*s,p.z);d.rotation.set(.12,p.angle,.08);d.scale.set(s*1.15,s*1.25,s*1.1);}));
+  const poleGeo=new THREE.CylinderGeometry(.045,.075,5.2,7),poleMat=new THREE.MeshStandardMaterial({color:"#424a47",metalness:.55,roughness:.58});
+  const armGeo=new THREE.BoxGeometry(1.05,.075,.075),headGeo=new THREE.BoxGeometry(.52,.16,.28);
+  const headMat=new THREE.MeshStandardMaterial({color:"#f4e5bd",emissive:"#e8d39c",emissiveIntensity:.65});
+  add(lamps,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(lamps,armGeo,poleMat,(p,d)=>{d.position.set(p.x+Math.sin(p.angle)*.48*p.scale,p.y+5.05*p.scale,p.z+Math.cos(p.angle)*.48*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(lamps,headGeo,headMat,(p,d)=>{d.position.set(p.x+Math.sin(p.angle)*.95*p.scale,p.y+4.92*p.scale,p.z+Math.cos(p.angle)*.95*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  const signalBox=new THREE.BoxGeometry(.38,.82,.3),signalMat=new THREE.MeshStandardMaterial({color:"#343b3d",roughness:.7});
+  add(signals,new THREE.CylinderGeometry(.045,.065,3.1,6),poleMat,(p,d)=>{d.position.set(p.x,p.y+1.55*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(signals,signalBox,signalMat,(p,d)=>{d.position.set(p.x,p.y+2.9*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  const glass=new THREE.MeshPhysicalMaterial({color:"#91aab0",roughness:.25,metalness:.12,transparent:true,opacity:.42,side:THREE.DoubleSide});
+  const roof=new THREE.MeshStandardMaterial({color:"#59666a",metalness:.3,roughness:.55});
+  add(shelters,new THREE.BoxGeometry(2.8,1.65,.09),glass,(p,d)=>{d.position.set(p.x,p.y+1.05*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(shelters,new THREE.BoxGeometry(3.05,.12,1.15),roof,(p,d)=>{d.position.set(p.x,p.y+1.95*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  const stationGlass=new THREE.MeshPhysicalMaterial({color:"#829ba3",roughness:.22,metalness:.16,transparent:true,opacity:.58});
+  const stationRoof=new THREE.MeshStandardMaterial({color:"#4c585d",metalness:.35,roughness:.55});
+  const signMat=new THREE.MeshStandardMaterial({color:"#285b50",emissive:"#17382f",emissiveIntensity:.25});
+  add(subways,new THREE.BoxGeometry(3.1,1.8,2.25),stationGlass,(p,d)=>{d.position.set(p.x,p.y+.92*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(subways,new THREE.BoxGeometry(3.35,.18,2.5),stationRoof,(p,d)=>{d.position.set(p.x,p.y+1.88*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(subways,new THREE.BoxGeometry(1.35,.34,.08),signMat,(p,d)=>{d.position.set(p.x,p.y+2.2*p.scale,p.z+1.1*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(cars,new THREE.BoxGeometry(1.75,.78,3.4),new THREE.MeshStandardMaterial({color:"#87969a",roughness:.55,metalness:.12}),(p,d)=>{d.position.set(p.x,p.y+.43*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
 }
 export async function loadSeoulMap(scene, location, signal, status) {
   const east = (location.lon - 126.978) * 88237.4;
@@ -454,13 +489,10 @@ export async function loadSeoulMap(scene, location, signal, status) {
     if (item === daelimTarget) createDaelimWarehouse(item.tile, item.building, east, north, groundOffset, architecture, footprints);
     else createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints);
   }
-  let propCount = 0;
-  for (const tile of chunks) {
-    if (propCount >= 450) break;
-    const remaining = Math.max(0, 450 - propCount);
-    createProps(tile, tile.props.slice(0, remaining), east, north, groundOffset, parks);
-    propCount += Math.min(tile.props.length, remaining);
-  }
+  const allProps=chunks.flatMap(tile=>tile.props.map(prop=>{const [x,z]=worldPoint(tile,prop.x,prop.z,east,north);return {tile,prop,distance:x*x+z*z};})).sort((a,b)=>a.distance-b.distance).slice(0,2200);
+  const propsByTile=new Map();
+  allProps.forEach(({tile,prop})=>{if(!propsByTile.has(tile))propsByTile.set(tile,[]);propsByTile.get(tile).push(prop);});
+  for(const [tile,props] of propsByTile)createProps(tile,props,east,north,groundOffset,parks);
   return {
     ground, parks, architecture, buildings: footprints, groundHeightAt,
     buildingCount: footprints.length, roadCount: 0, parkCount: 0,

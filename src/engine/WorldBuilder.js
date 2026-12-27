@@ -365,11 +365,75 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0) {
   };
 }
 
+
+
+function addOSMStreetObjects(scene,elements,origin,groundHeightAt=()=>0){
+  const objects={tree:[],lamp:[],signal:[]};
+  for(const e of elements){
+    if(e.type!=="node"||!Number.isFinite(e.lat)||!Number.isFinite(e.lon))continue;
+    const tags=e.tags||{};let kind=null;
+    if(tags.natural==="tree")kind="tree";
+    else if(tags.highway==="street_lamp")kind="lamp";
+    else if(tags.highway==="traffic_signals")kind="signal";
+    if(!kind||objects[kind].length>=({tree:1000,lamp:650,signal:350}[kind]))continue;
+    const [x,z]=toLocal({lat:e.lat,lon:e.lon},origin);
+    objects[kind].push({x,z,y:groundHeightAt(x,z)});
+  }
+  const dummy=new THREE.Object3D(),group=new THREE.Group();scene.add(group);
+  const add=(items,geometry,material,place)=>{if(!items.length)return;const mesh=new THREE.InstancedMesh(geometry,material,items.length);items.forEach((p,i)=>{place(p,dummy);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});mesh.instanceMatrix.needsUpdate=true;group.add(mesh);};
+  const trunkMat=new THREE.MeshStandardMaterial({color:"#65513e",roughness:1});
+  const leafMat=new THREE.MeshStandardMaterial({color:"#52764d",roughness:1});
+  add(objects.tree,new THREE.CylinderGeometry(.12,.18,2.1,6),trunkMat,(p,d)=>d.position.set(p.x,p.y+1.05,p.z));
+  add(objects.tree,new THREE.IcosahedronGeometry(1.05,1),leafMat,(p,d)=>{d.position.set(p.x,p.y+2.65,p.z);d.scale.set(1.05,1.3,1.05);});
+  const poleMat=new THREE.MeshStandardMaterial({color:"#424a47",metalness:.5,roughness:.6});
+  const lampMat=new THREE.MeshStandardMaterial({color:"#f4e5bd",emissive:"#e8d39c",emissiveIntensity:.6});
+  add(objects.lamp,new THREE.CylinderGeometry(.045,.07,5.2,7),poleMat,(p,d)=>d.position.set(p.x,p.y+2.6,p.z));
+  add(objects.lamp,new THREE.BoxGeometry(.95,.07,.07),poleMat,(p,d)=>d.position.set(p.x+.42,p.y+5.05,p.z));
+  add(objects.lamp,new THREE.BoxGeometry(.48,.14,.24),lampMat,(p,d)=>d.position.set(p.x+.82,p.y+4.95,p.z));
+  const signalMat=new THREE.MeshStandardMaterial({color:"#343b3d",roughness:.7});
+  add(objects.signal,new THREE.CylinderGeometry(.045,.065,3.1,6),poleMat,(p,d)=>d.position.set(p.x,p.y+1.55,p.z));
+  add(objects.signal,new THREE.BoxGeometry(.38,.82,.3),signalMat,(p,d)=>d.position.set(p.x,p.y+2.9,p.z));
+  return {treeCount:objects.tree.length,lampCount:objects.lamp.length,signalCount:objects.signal.length};
+}
+
+function addTransitFeatures(scene,elements,origin,groundHeightAt=()=>0){
+  const features=[];
+  for(const element of elements){
+    const tags=element.tags||{};let kind=null,point=null;
+    if(element.type==="node"){
+      if(tags.railway==="subway_entrance")kind="subway";
+      else if(tags.railway==="station"||tags.public_transport==="station")kind="station";
+      else if(tags.highway==="bus_stop"||tags.amenity==="bus_station")kind="bus";
+      if(kind)point=toLocal({lat:element.lat,lon:element.lon},origin);
+    }else if(element.type==="way"&&(tags.railway==="station"||tags.railway==="halt"||tags.building==="train_station")){
+      const geometry=element.geometry||[];
+      if(geometry.length){const center=geometry.reduce((sum,p)=>({lat:sum.lat+p.lat/geometry.length,lon:sum.lon+p.lon/geometry.length}),{lat:0,lon:0});point=toLocal(center,origin);kind="station";}
+    }
+    if(kind&&point&&!features.some(f=>f.kind===kind&&Math.hypot(f.x-point[0],f.z-point[1])<18))features.push({kind,x:point[0],z:point[1]});
+  }
+  if(!features.length)return 0;
+  const group=new THREE.Group();scene.add(group);const dummy=new THREE.Object3D();
+  const add=(items,geometry,material,place)=>{if(!items.length)return;const mesh=new THREE.InstancedMesh(geometry,material,items.length);items.forEach((f,i)=>{place(f,groundHeightAt(f.x,f.z),dummy);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});mesh.instanceMatrix.needsUpdate=true;group.add(mesh);};
+  const subway=features.filter(f=>f.kind==="subway"),stations=features.filter(f=>f.kind==="station"),buses=features.filter(f=>f.kind==="bus");
+  const glass=new THREE.MeshPhysicalMaterial({color:"#819ba2",roughness:.24,metalness:.12,transparent:true,opacity:.55});
+  const roof=new THREE.MeshStandardMaterial({color:"#46545a",metalness:.25,roughness:.6});
+  const sign=new THREE.MeshStandardMaterial({color:"#24604f",emissive:"#153c30",emissiveIntensity:.2});
+  const shelter=new THREE.MeshPhysicalMaterial({color:"#9aafb1",roughness:.3,transparent:true,opacity:.5});
+  add(subway,new THREE.BoxGeometry(2.8,1.65,2.1),glass,(f,y,d)=>d.position.set(f.x,y+.85,f.z));
+  add(subway,new THREE.BoxGeometry(3.05,.16,2.35),roof,(f,y,d)=>d.position.set(f.x,y+1.72,f.z));
+  add(subway,new THREE.BoxGeometry(1.25,.34,.08),sign,(f,y,d)=>d.position.set(f.x,y+2.02,f.z+1.05));
+  add(stations,new THREE.BoxGeometry(3.8,2.5,3.2),glass,(f,y,d)=>d.position.set(f.x,y+1.25,f.z));
+  add(stations,new THREE.BoxGeometry(4.1,.2,3.5),roof,(f,y,d)=>d.position.set(f.x,y+2.6,f.z));
+  add(buses,new THREE.BoxGeometry(2.5,1.8,.12),shelter,(f,y,d)=>d.position.set(f.x,y+.95,f.z));
+  add(buses,new THREE.BoxGeometry(2.8,.14,1.2),roof,(f,y,d)=>d.position.set(f.x,y+1.9,f.z));
+  return features.length;
+}
+
 export async function buildCity(scene, location, signal, status) {
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
-  const query = `[out:json][timeout:45];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox}););out body geom;`;
-  const isSeoul = location.lat >= 37.4 && location.lat <= 37.72 && location.lon >= 126.72 && location.lon <= 127.25;
+  const query = `[out:json][timeout:45];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox});way["railway"~"station|halt|tram_stop"](${bbox});node["railway"~"subway_entrance|station|halt"](${bbox});node["natural"="tree"](${bbox});node["public_transport"="station"](${bbox});node["highway"~"street_lamp|bus_stop|traffic_signals"](${bbox});node["amenity"="bus_station"](${bbox}););out body geom;`;
+  const isSeoul = location.lat >= 36.86 && location.lat <= 38.32 && location.lon >= 126.23 && location.lon <= 127.86;
   let data;
   let seoulMap = null;
   if (isSeoul) {
@@ -388,8 +452,9 @@ export async function buildCity(scene, location, signal, status) {
         width: widths[w.tags.highway] || 5.8,
         kind: w.tags.highway
       })).filter(r => r.points.length >= 2 && !["footway", "path", "pedestrian", "cycleway"].includes(r.kind));
+      const transitCount=addTransitFeatures(scene,data?.elements||[],location,seoulMap.groundHeightAt);
       const simulation = addStreetLife(scene, roads, seoulMap.groundHeightAt);
-      return { ...seoulMap, roads, simulation, roadCount: roads.length };
+      return { ...seoulMap, roads, simulation, transitCount, roadCount: roads.length };
     }
   }
   if (!data) {
@@ -399,7 +464,7 @@ export async function buildCity(scene, location, signal, status) {
   }
   if (signal.aborted) return null;
   status?.("도시 형태와 건축물 구성 중");
-  const ways = data.elements || [], roadsData = ways.filter(w => w.tags?.highway);
+  const ways = (data.elements || []).filter(element => element.type === "way"), roadsData = ways.filter(w => w.tags?.highway);
   const partWays = ways.filter(w => w.tags?.["building:part"] && w.tags["building:part"] !== "no");
   const partCenters = partWays.map(w => {
     const pts = (w.geometry || []).map(p => toLocal(p, location));
@@ -419,7 +484,9 @@ export async function buildCity(scene, location, signal, status) {
   roadsData.slice(0, 850).forEach(w => addRoad(w, location, roads, ground));
   ways.filter(w => w.tags?.leisure || w.tags?.landuse || w.tags?.natural === "wood").slice(0, 120).forEach(w => addPark(w, location, parks));
   buildingData.slice(0, 1000).forEach((w, i) => addBuilding(w, location, i, buildings, architecture));
-  addTrees(scene, roads, parks, buildings);
+  const mappedObjects=addOSMStreetObjects(scene,data.elements||[],location);
+  if(mappedObjects.treeCount<50)addTrees(scene, roads, parks, buildings);
+  const transitCount=addTransitFeatures(scene,data.elements||[],location);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(2000, 2000),
     new THREE.MeshStandardMaterial({ color: "#aeb6c4", roughness: 1 })
@@ -436,5 +503,5 @@ export async function buildCity(scene, location, signal, status) {
     const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shapeFrom(pts)), new THREE.MeshPhysicalMaterial({ color: "#477f91", roughness: .22, metalness: .12, transparent: true, opacity: .94, side: THREE.DoubleSide }));
     mesh.rotation.x = -Math.PI / 2; mesh.position.y = .035; scene.add(mesh);
   });
-  return { roads, buildings, simulation, terrainInfo, buildingCount: Math.min(buildingData.length, 1000), roadCount: roads.length, parkCount: parks.children.length, ground, parks, architecture };
+  return { roads, buildings, simulation, terrainInfo, transitCount, buildingCount: Math.min(buildingData.length, 1000), roadCount: roads.length, parkCount: parks.children.length, ground, parks, architecture };
 }
