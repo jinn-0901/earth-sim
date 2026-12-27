@@ -11,3 +11,5 @@
 .run-button{display:none;position:absolute;z-index:7;right:max(20px,env(safe-area-inset-right));bottom:calc(135px + env(safe-area-inset-bottom));height:48px;touch-action:none}
 @media(max-width:700px){.real-world-top{padding:12px;gap:7px;align-items:flex-start}.real-logo{font-size:9px;gap:6px;padding-top:5px}.real-logo span{width:27px;height:27px}.real-logo small{display:none}.world-search{width:min(68%,340px);gap:4px}.world-search input{padding:10px 8px;font-size:11px}.world-search button{padding:0 10px;font-size:11px}.real-controls{left:10px;right:10px;bottom:10px;gap:8px;padding:9px;flex-wrap:wrap}.real-controls b{width:100%;text-align:center;font-size:10px}.real-controls span{font-size:9px}.touch-pad{display:block}.run-button{display:block}.real-toast{top:65px;font-size:10px}}
 
+
+.world-attribution{position:absolute;z-index:4;right:10px;bottom:max(8px,env(safe-area-inset-bottom));padding:5px 8px;border-radius:5px;background:#172523b8;color:#e5e9e3;font-size:8px;line-height:1.35;pointer-events:none;text-align:right}
