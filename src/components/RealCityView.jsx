@@ -284,48 +284,6 @@ function person(scene,i,player=false){
  }
  g.userData={arms,legs};scene.add(g);return g;
 }
-function addCyclist(scene){
- const root=new THREE.Group();
- const frameMat=new THREE.MeshStandardMaterial({color:"#e8e9e3",metalness:.62,roughness:.32});
- const dark=new THREE.MeshStandardMaterial({color:"#202629",roughness:.82});
- const rubber=new THREE.MeshStandardMaterial({color:"#171a1b",roughness:.96});
- const metal=new THREE.MeshStandardMaterial({color:"#aab2b2",metalness:.8,roughness:.24});
- const cloth=new THREE.MeshStandardMaterial({color:"#b7a184",roughness:.94});
- const shirt=new THREE.MeshStandardMaterial({color:"#596b69",roughness:.88});
- const skin=new THREE.MeshStandardMaterial({color:"#c99575",roughness:.9});
- const wheelGeo=new THREE.TorusGeometry(.43,.045,8,28);
- const wheels=[];
- for(const z of [.72,-.72]){
-  const wheel=new THREE.Group();wheel.position.set(0,.48,z);
-  const tire=new THREE.Mesh(wheelGeo,rubber);wheel.add(tire);
-  const rim=new THREE.Mesh(new THREE.TorusGeometry(.36,.018,6,28),metal);wheel.add(rim);
-  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.11,12),metal);hub.rotation.x=Math.PI/2;wheel.add(hub);
-  for(let i=0;i<12;i++){const a=i*Math.PI/6,line=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(Math.cos(a)*.35,Math.sin(a)*.35,0)]);wheel.add(new THREE.Line(line,new THREE.LineBasicMaterial({color:"#9ba3a2"})));}
-  root.add(wheel);wheels.push(wheel);
- }
- const rod=(a,b,r=.035,mat=frameMat)=>{const va=new THREE.Vector3(...a),vb=new THREE.Vector3(...b),d=vb.clone().sub(va),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),8),mat);m.position.copy(va.add(vb).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());root.add(m);return m;};
- const rear=[0,.48,.72],front=[0,.48,-.72],crank=[0,.38,0],seat=[0,.98,.39],head=[0,.96,-.48];
- rod(rear,seat);rod(seat,crank);rod(crank,rear);rod(seat,head);rod(head,front);rod(crank,front);
- rod([0,.42,.02],[0,.26,.02],.045,metal);
- const seatMesh=new THREE.Mesh(new THREE.BoxGeometry(.34,.075,.17),dark);seatMesh.position.set(0,1,.4);root.add(seatMesh);
- rod(head,[0,1.14,-.52],.045,metal);
- const handle=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.58,8),dark);handle.rotation.z=Math.PI/2;handle.position.set(0,1.12,-.52);root.add(handle);
- const basket=new THREE.Mesh(new THREE.BoxGeometry(.48,.25,.36),new THREE.MeshStandardMaterial({color:"#a8aaa2",metalness:.42,roughness:.55,wireframe:true}));basket.position.set(0,1.0,-.91);root.add(basket);
- const body=new THREE.Mesh(new THREE.CapsuleGeometry(.22,.46,5,10),shirt);body.position.set(0,1.42,.28);body.rotation.x=-.32;root.add(body);
- const neck=new THREE.Mesh(new THREE.CylinderGeometry(.065,.07,.14,8),skin);neck.position.set(0,1.69,.15);root.add(neck);
- const headMesh=new THREE.Mesh(new THREE.SphereGeometry(.16,14,12),skin);headMesh.position.set(0,1.83,.1);root.add(headMesh);
- const hair=new THREE.Mesh(new THREE.SphereGeometry(.164,14,10,0,Math.PI*2,0,Math.PI*.55),dark);hair.position.set(0,1.87,.11);root.add(hair);
- const arms=[],legs=[];
- for(const side of [-1,1]){
-  const arm=rod([side*.18,1.53,.12],[side*.29,1.1,-.5],.065,shirt);arms.push(arm);
-  const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,8,8),skin);hand.position.set(side*.29,1.1,-.5);root.add(hand);
-  const thigh=rod([side*.12,.91,.34],[side*.16,.62,.03],.09,cloth);
-  const shin=rod([side*.16,.62,.03],[side*.16,.38,-.1],.07,cloth);legs.push(thigh,shin);
-  const shoe=new THREE.Mesh(new THREE.BoxGeometry(.16,.1,.28),dark);shoe.position.set(side*.16,.32,-.1);root.add(shoe);
- }
- root.userData={wheels,arms,legs};
- scene.add(root);return root;
-}
 async function loadTerrain(scene,origin,latSpan,lonSpan,signal){
  const rows=13,cols=13,latitudes=[],longitudes=[];
  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){latitudes.push(origin[1]+latSpan-r/(rows-1)*latSpan*2);longitudes.push(origin[0]-lonSpan+c/(cols-1)*lonSpan*2);}
