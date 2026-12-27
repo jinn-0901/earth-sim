@@ -8,8 +8,10 @@ const xy=(p,o)=>[(p.lon-o[0])*111320*Math.cos(o[1]*Math.PI/180),-(p.lat-o[1])*11
 
 function buildingMaterial(i,tags){
  const palette=["#c9c5bc","#b9b8b2","#d0c8bb","#b7bdbb","#b9aaa0","#c8c1b5","#aeb8b6","#d1c9bb","#b8ada0","#d5d0c6"];
+ const material=String(tags["building:material"]||"").toLowerCase();
  const tone=tags["building:colour"]||tags.colour;
- const color=tone&&/^#[0-9a-f]{3,8}$/i.test(tone)?tone:palette[(i*7+Math.floor(i/3))%palette.length];
+ const materialColor=material.includes("brick")?"#a97861":material.includes("concrete")?"#b9b8b2":material.includes("wood")?"#a98664":material.includes("glass")?"#82999a":material.includes("stone")?"#b7b0a2":null;
+ const color=tone&&/^#[0-9a-f]{3,8}$/i.test(tone)?tone:(materialColor||palette[(i*7+Math.floor(i/3))%palette.length]);
  return new THREE.MeshStandardMaterial({color,roughness:.9,metalness:.015,side:THREE.DoubleSide});
 }
 function ribbon(scene,pts,width,y,color){
@@ -71,10 +73,6 @@ function addBuilding(scene,w,o,i){
     sill.position.set(x,y-windowH/2-.04,z);sill.rotation.y=angle;scene.add(sill);
    }
   }
- }
- if(tags["building:part"]||tags.shop||tags.amenity){
-  const entry=new THREE.Mesh(new THREE.PlaneGeometry(1.15,2.2),new THREE.MeshStandardMaterial({color:"#344a4d",roughness:.25,metalness:.1,side:THREE.DoubleSide}));
-  entry.position.set(center[0],1.1,center[1]);scene.add(entry);
  }
 }
 function person(scene,i,player=false){
