@@ -16,6 +16,23 @@ AEarthSimCityActor::AEarthSimCityActor()
     CityMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("CityMesh"));
     SetRootComponent(CityMesh);
     CityMesh->bUseAsyncCooking = true;
+    SunLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("SunLight"));
+    SunLight->SetupAttachment(RootComponent);
+    SunLight->SetIntensity(100000.0f);
+    SunLight->SetAtmosphereSunLight(true);
+    SunLight->SetCastShadows(true);
+    SunLight->SetRelativeRotation(FRotator(-42.0f, -35.0f, 0.0f));
+    SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
+    SkyLight->SetupAttachment(RootComponent);
+    SkyLight->SetMobility(EComponentMobility::Movable);
+    SkyLight->SetIntensity(1.15f);
+    SkyLight->SetRealTimeCapture(true);
+    SkyAtmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("SkyAtmosphere"));
+    SkyAtmosphere->SetupAttachment(RootComponent);
+    HeightFog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("HeightFog"));
+    HeightFog->SetupAttachment(RootComponent);
+    HeightFog->FogDensity = 0.008f;
+    HeightFog->FogHeightFalloff = 0.22f;
     CityMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 }
 
