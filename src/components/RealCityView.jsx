@@ -10,33 +10,73 @@ const PLACES={
  "싱가포르":{"마리나베이":[103.86,1.2834],"차이나타운":[103.8438,1.2834],"티옹바루":[103.827,1.2862],"오차드":[103.8318,1.3048]}
 };
 const API="https://overpass-api.de/api/interpreter";
-const palette=["#aaa69d","#c1b9ad","#9fa7a5","#c9c2b5","#b1aaa0"];
+const palette=["#b7a38b","#c6b9a5","#8f9b9d","#b77f68","#d0c8b8","#89959a","#b4b0a5","#c0a18b"];
+const roadStyle={motorway:{width:13,color:"#34393b"},trunk:{width:11,color:"#3b4041"},primary:{width:9,color:"#414546"},secondary:{width:7,color:"#484b49"},tertiary:{width:6,color:"#50514d"},residential:{width:5,color:"#555650"},unclassified:{width:4.5,color:"#555650"},service:{width:3.5,color:"#5a5a54"},living_street:{width:4,color:"#62615a"}};
 function xy(p,o){return [(p.lon-o[0])*111320*Math.cos(o[1]*Math.PI/180),-(p.lat-o[1])*111320];}
-function makeFacade(){
- const c=document.createElement("canvas");c.width=128;c.height=256;const x=c.getContext("2d");
- x.fillStyle="#aaa99f";x.fillRect(0,0,128,256);
- for(let y=8;y<256;y+=27)for(let a=6;a<128;a+=22){x.fillStyle="#42545a";x.fillRect(a,y,13,17);x.fillStyle="#d0c9ba";x.fillRect(a-2,y+17,17,3);}
+function makeFacade(seed=0){
+ const c=document.createElement("canvas");c.width=192;c.height=384;const x=c.getContext("2d");
+ const walls=["#b9aa94","#c7c0b2","#9ca9aa","#b47f69","#d0c9b9","#8d999c","#b5b0a5","#c0a18b"];
+ const glass=["#536a70","#405b64","#657b7d","#4b6068","#718184"];
+ x.fillStyle=walls[seed%walls.length];x.fillRect(0,0,c.width,c.height);
+ const style=seed%4;
+ for(let y=12;y<384;y+=style===0?34:style===1?42:30){
+  x.fillStyle="rgba(50,47,42,.22)";x.fillRect(0,y-5,192,3);
+  for(let a=10;a<184;a+=style===2?29:25){
+   const w=style===1?17:15,h=style===3?22:19;
+   x.fillStyle=glass[(seed+Math.floor(a/20)+Math.floor(y/30))%glass.length];x.fillRect(a,y,w,h);
+   x.fillStyle="rgba(230,226,207,.45)";x.fillRect(a+1,y+1,2,h-2);
+   x.fillStyle="rgba(35,39,38,.38)";x.fillRect(a-1,y+h,w+2,3);
+   if(style===2){x.fillStyle="rgba(210,205,190,.8)";x.fillRect(a-3,y+h+2,w+6,2);}
+  }
+ }
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.RepeatWrapping;return t;
 }
 function addBuilding(scene,w,o,i,materials){
- const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<4||pts.length>35)return;
+ const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<4||pts.length>45)return;
  const s=new THREE.Shape();pts.forEach((p,n)=>n?s.lineTo(p[0],p[1]):s.moveTo(p[0],p[1]));s.closePath();
- const tags=w.tags||{},lv=Number(tags["building:levels"]),h=Number.parseFloat(tags.height);
- const floors=Number.isFinite(lv)&&lv>0?Math.min(lv,22):2+i%6;
- const height=Number.isFinite(h)&&h>3?Math.min(h,75):floors*3.1;
+ const tags=w.tags||{},lv=Number(tags["building:levels"]),h=Number.parseFloat(String(tags.height||"").replace(/[m']/g,""));
+ const floors=Number.isFinite(lv)&&lv>0?Math.min(lv,28):2+i%7;
+ const height=Number.isFinite(h)&&h>3?Math.min(h,90):floors*3.05;
+ const facadeIndex=(i*7+pts.length)%palette.length;
+ const facadeColor=tags.colour||tags["building:colour"];
+ const wallMaterial=materials[facadeIndex].clone();
+ if(facadeColor && /^#[0-9a-f]{3,8}$/i.test(facadeColor)) wallMaterial.color.set(facadeColor);
  const g=new THREE.ExtrudeGeometry(s,{depth:height,bevelEnabled:false,curveSegments:1});
  g.rotateX(-Math.PI/2);
- const wall=new THREE.Mesh(g,materials[i%materials.length]);wall.position.y=.08;wall.castShadow=false;wall.receiveShadow=true;scene.add(wall);
+ const wall=new THREE.Mesh(g,wallMaterial);wall.position.y=.08;wall.castShadow=false;wall.receiveShadow=true;scene.add(wall);
  const roofG=new THREE.ShapeGeometry(s);roofG.rotateX(-Math.PI/2);
- const roof=new THREE.Mesh(roofG,materials[5]);roof.position.y=height+.08;scene.add(roof);
+ const roofColor=(tags["roof:colour"]&&/^#[0-9a-f]{3,8}$/i.test(tags["roof:colour"]))?tags["roof:colour"]:["#77766d","#8b8172","#6d7473","#9a8d7d"][i%4];
+ const roof=new THREE.Mesh(roofG,new THREE.MeshStandardMaterial({color:roofColor,roughness:.96}));
+ roof.position.y=height+.08;scene.add(roof);
+}
+function addRibbon(scene,points,width,y,material){
+ if(points.length<2)return;
+ const verts=[],idx=[];
+ points.forEach((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1,nx=-dz/len*width/2,nz=dx/len*width/2;
+  verts.push(p[0]+nx,y,p[1]+nz,p[0]-nx,y,p[1]-nz);
+  if(i){const k=(i-1)*2;idx.push(k,k+1,k+2,k+1,k+3,k+2);}
+ });
+ const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();
+ scene.add(new THREE.Mesh(g,material));
 }
 function addRoad(scene,w,o){
  const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<2)return;
- const width=({motorway:13,trunk:11,primary:9,secondary:7,tertiary:6,residential:4.5,service:3})[w.tags?.highway]||4;
- const positions=[],indices=[];
- pts.forEach((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;positions.push(p[0]+nx,.025,p[1]+nz,p[0]-nx,.025,p[1]-nz);if(i){const q=(i-1)*2;indices.push(q,q+1,q+2,q+1,q+3,q+2);}});
- const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
- scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:"#45494a",roughness:1,side:THREE.DoubleSide})));
+ const kind=w.tags?.highway||"residential",style=roadStyle[kind]||roadStyle.residential,width=style.width;
+ const sidewalk=new THREE.MeshStandardMaterial({color:"#aaa69b",roughness:1,side:THREE.DoubleSide});
+ const asphalt=new THREE.MeshStandardMaterial({color:style.color,roughness:1,side:THREE.DoubleSide});
+ addRibbon(scene,pts,width+3.2,.012,sidewalk);
+ addRibbon(scene,pts,width,.035,asphalt);
+ if(width>=6){
+  const center=pts.map(p=>new THREE.Vector3(p[0],.052,p[1]));
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(center),new THREE.LineDashedMaterial({color:"#d8c99a",dashSize:3.2,gapSize:2.4,transparent:true,opacity:.78}));
+  line.computeLineDistances();scene.add(line);
+ } else if(width>=4.5){
+  const edgeMaterial=new THREE.LineBasicMaterial({color:"#d0c9b8",transparent:true,opacity:.35});
+  [-1,1].forEach(side=>{
+   const edge=pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;return new THREE.Vector3(p[0]+(-dz/len)*(width/2-.25)*side,.052,p[1]+(dx/len)*(width/2-.25)*side);});
+   scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),edgeMaterial));
+  });
+ }
 }
 function makeAvatar(scene){
  const root=new THREE.Group();
@@ -53,15 +93,15 @@ export default function RealCityView({city,district,onStatus}){
   let renderer,scene,camera,avatar,raf,observer,disposed=false,controller=new AbortController(),last=0,yaw=0,pitch=.12;
   const keys={};const origin=PLACES[city]?.[district]||PLACES["서울"]["성수동"];
   try{
-   scene=new THREE.Scene();scene.background=new THREE.Color("#aeb9bb");scene.fog=new THREE.Fog("#aeb9bb",120,390);
+   scene=new THREE.Scene();scene.background=new THREE.Color("#b8c5c9");scene.fog=new THREE.Fog("#b8c5c9",150,440);
    camera=new THREE.PerspectiveCamera(68,el.clientWidth/el.clientHeight,.1,900);
    renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:"low-power"});
    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=false;el.appendChild(renderer.domElement);
    scene.add(new THREE.HemisphereLight(0xe4edf0,0x6e6a61,2));
    const sun=new THREE.DirectionalLight(0xffe8c9,1.7);sun.position.set(-80,120,60);scene.add(sun);
-   const ground=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.MeshStandardMaterial({color:"#777d78",roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
+   const ground=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.MeshStandardMaterial({color:"#85877d",roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
    const status=document.createElement("div");status.className="world-loading";status.textContent="도시 데이터 불러오는 중";el.appendChild(status);
-   const mats=palette.map(color=>new THREE.MeshStandardMaterial({color,map:makeFacade(),roughness:.94}));
+   const mats=palette.map((color,index)=>new THREE.MeshStandardMaterial({color,map:makeFacade(index),roughness:.9}));
    mats.push(new THREE.MeshStandardMaterial({color:"#77766f",roughness:1}));
    const lat=.0028,lon=.0032/Math.max(.3,Math.cos(origin[1]*Math.PI/180)),bbox=[origin[1]-lat,origin[0]-lon,origin[1]+lat,origin[0]+lon].join(",");
    const q=`[out:json][timeout:18];(way["building"](${bbox});way["highway"](${bbox}););out body geom;`;
