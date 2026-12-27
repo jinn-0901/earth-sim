@@ -113,14 +113,16 @@ export default function RealCityView({ city, district, onStatus }) {
       }
     };
     const keyUp = (event) => { keysRef.current[event.code] = false; };
+    const clearKeys = () => { keysRef.current = {}; };
     window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", keyUp);
-    window.addEventListener("blur", () => { keysRef.current = {}; });
+    window.addEventListener("blur", clearKeys);
 
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
+      window.removeEventListener("blur", clearKeys);
       map.remove();
       mapRef.current = null;
     };
