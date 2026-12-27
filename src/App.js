@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import GameView from "./components/GameView";
 import GameHUD from "./components/GameHUD";
 import { CITIES } from "./data/world";
@@ -8,7 +8,6 @@ export default function App() {
   const [district, setDistrict] = useState("성수동");
   const [message, setMessage] = useState("");
   const [driving, setDriving] = useState(false);
-  const districts = useMemo(() => CITIES.find((item) => item.name === city)?.districts || [], [city]);
 
   const handleCityChange = (name) => {
     setCity(name);
