@@ -2,15 +2,15 @@ import {useEffect,useRef} from "react";
 import * as THREE from "three";
 
 const API="https://overpass-api.de/api/interpreter";
-const ROAD={motorway:[13,"#555a5a"],trunk:[11,"#626563"],primary:[9,"#6d6e68"],secondary:[7,"#77776f"],tertiary:[6,"#858278"],residential:[5,"#918d81"],unclassified:[4.5,"#918d81"],service:[3.5,"#9b9689"],footway:[2.1,"#c8c1b2"],pedestrian:[4,"#c8c1b2"],path:[1.8,"#b9b19f"]};
+const ROAD={motorway:[13,"#454a4b"],trunk:[11,"#505657"],primary:[9,"#595f60"],secondary:[7,"#666b6b"],tertiary:[6,"#737777"],residential:[5,"#7d817f"],unclassified:[4.5,"#7d817f"],service:[3.5,"#888b87"],footway:[2.1,"#c8c1b2"],pedestrian:[4,"#c8c1b2"],path:[1.8,"#b9b19f"]};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const xy=(p,o)=>[(p.lon-o[0])*111320*Math.cos(o[1]*Math.PI/180),-(p.lat-o[1])*111320];
 
 function buildingMaterial(i,tags){
- const palette=["#c9c2b7","#b9b4aa","#d2c8b8","#b8b9b4","#b9aaa0","#c8c1b5","#aeb6b4","#d1c9bb","#b8ada0","#d5d0c6"];
+ const palette=["#c9c5bc","#b9b8b2","#d0c8bb","#b7bdbb","#b9aaa0","#c8c1b5","#aeb8b6","#d1c9bb","#b8ada0","#d5d0c6"];
  const tone=tags["building:colour"]||tags.colour;
  const color=tone&&/^#[0-9a-f]{3,8}$/i.test(tone)?tone:palette[(i*7+Math.floor(i/3))%palette.length];
- return new THREE.MeshStandardMaterial({color,roughness:.88,metalness:.025});
+ return new THREE.MeshStandardMaterial({color,roughness:.9,metalness:.015,side:THREE.DoubleSide});
 }
 function ribbon(scene,pts,width,y,color){
  if(pts.length<2)return;
@@ -35,39 +35,39 @@ function addRoad(scene,w,o,paths){
  if(!foot)paths.push(pts);
 }
 function addBuilding(scene,w,o,i){
- const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<4||pts.length>60)return;
+ let pts=(w.geometry||[]).map(p=>xy(p,o));
+ if(pts.length>1&&Math.hypot(pts[0][0]-pts[pts.length-1][0],pts[0][1]-pts[pts.length-1][1])<.2)pts=pts.slice(0,-1);
+ if(pts.length<4||pts.length>50)return;
+ const area=pts.reduce((s,p,j)=>{const q=pts[(j+1)%pts.length];return s+p[0]*q[1]-q[0]*p[1];},0)/2;
+ if(!Number.isFinite(area)||Math.abs(area)<12||Math.abs(area)>30000)return;
  const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],p[1]):shape.moveTo(p[0],p[1]));shape.closePath();
- const tags=w.tags||{},levels=Number(tags["building:levels"]),height=clamp(parseFloat(tags.height)||((Number.isFinite(levels)&&levels>0?clamp(levels,1,30):2+i%5)*3.15),4,95);
- const wallMat=buildingMaterial(i,tags),g=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
- g.rotateX(-Math.PI/2);g.computeVertexNormals();const wall=new THREE.Mesh(g,wallMat);wall.position.y=.04;scene.add(wall);
- const roofG=new THREE.ShapeGeometry(shape);roofG.rotateX(-Math.PI/2);
- const roof=new THREE.Mesh(roofG,new THREE.MeshStandardMaterial({color:["#827f76","#aaa397","#777b78","#b5aa99","#96958d"][i%5],roughness:.94}));roof.position.y=height+.045;scene.add(roof);
+ const tags=w.tags||{},levels=Number(tags["building:levels"]),tagHeight=parseFloat(tags.height);
+ const height=clamp(Number.isFinite(tagHeight)&&tagHeight>3?tagHeight:(Number.isFinite(levels)&&levels>0?clamp(levels,1,18)*3.1:(2+(i%3))*3.05),5,62);
+ const wallGeo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
+ wallGeo.rotateX(-Math.PI/2);wallGeo.computeVertexNormals();
+ const wall=new THREE.Mesh(wallGeo,buildingMaterial(i,tags));wall.position.y=.03;scene.add(wall);
+ const roofGeo=new THREE.ShapeGeometry(shape);roofGeo.rotateX(-Math.PI/2);
+ const roof=new THREE.Mesh(roofGeo,new THREE.MeshStandardMaterial({color:"#aaa69d",roughness:.96,side:THREE.DoubleSide}));
+ roof.position.y=height+.04;scene.add(roof);
  const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length,cz=pts.reduce((s,p)=>s+p[1],0)/pts.length;
- const glassMat=new THREE.MeshStandardMaterial({color:["#526a70","#71858a","#465b62","#89938d","#53636a","#a0aaa5"][(i*3)%6],roughness:.34,metalness:.22});
- const trimMat=new THREE.MeshStandardMaterial({color:["#e0d8ca","#a9a69e","#c3b9a8"][i%3],roughness:.82});
- const floors=Math.max(1,Math.min(24,Math.floor(height/3.2)));
+ const glass=new THREE.MeshStandardMaterial({color:["#60777b","#788b8d","#52656a","#929b96","#566c72","#a5aaa2"][(i*3)%6],roughness:.48,metalness:.08,side:THREE.DoubleSide});
+ const floors=Math.max(1,Math.min(18,Math.floor((height-.8)/3.15)));
  for(let edge=0;edge<pts.length;edge++){
-  const p=pts[edge],q=pts[(edge+1)%pts.length],dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);if(len<3)continue;
-  const ux=dx/len,uz=dz/len,angle=Math.atan2(-dz,dx),count=Math.max(1,Math.floor(len/3.4));
+  const p=pts[edge],q=pts[(edge+1)%pts.length],dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);
+  if(len<4)continue;
+  let nx=-dz/len,nz=dx/len;
+  const mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;
+  if(nx*(cx-mx)+nz*(cz-mz)>0){nx=-nx;nz=-nz;}
+  const angle=Math.atan2(-nz,nx),count=Math.min(12,Math.max(1,Math.floor(len/3.8)));
   for(let floor=0;floor<floors;floor++){
-   const y=1.05+floor*3.15;
+   const yy=1.05+floor*3.15;
    for(let win=0;win<count;win++){
-    const along=(win+.5)*len/count,wx=p[0]+ux*along-uz*.085,wz=p[1]+uz*along+ux*.085;
-    const windowMesh=new THREE.Mesh(new THREE.BoxGeometry(Math.min(1.35,len/count*.58),1.35,.075),glassMat);
-    windowMesh.position.set(wx,y,wz);windowMesh.rotation.y=angle;scene.add(windowMesh);
-    if(floor===0&&win===Math.floor(count/2)){
-     const door=new THREE.Mesh(new THREE.BoxGeometry(.95,2.15,.09),new THREE.MeshStandardMaterial({color:"#625d54",roughness:.8}));
-     door.position.set(wx,y-.38,wz);door.rotation.y=angle;scene.add(door);
-    }
-   }
-   if(floor>0&&floor%3===0&&i%4===0){
-    const ledge=new THREE.Mesh(new THREE.BoxGeometry(len/count*.86,.12,.42),trimMat);
-    ledge.position.set(p[0]+ux*(len*.5/count),y-.78,p[1]+uz*(len*.5/count));ledge.rotation.y=angle;scene.add(ledge);
+    const t=(win+.5)/count,wx=p[0]+dx*t+nx*.065,wz=p[1]+dz*t+nz*.065;
+    const pane=new THREE.Mesh(new THREE.BoxGeometry(Math.min(1.55,len/count*.62),1.35,.09),glass);
+    pane.position.set(wx,yy,wz);pane.rotation.y=angle;scene.add(pane);
    }
   }
  }
- const roofBox=new THREE.Mesh(new THREE.BoxGeometry(Math.max(1,Math.min(5,height*.12)),.9,Math.max(1,Math.min(5,height*.12))),new THREE.MeshStandardMaterial({color:"#88877f",roughness:.9}));
- roofBox.position.set(cx,height+.48,cz);scene.add(roofBox);
 }
 function person(scene,i,player=false){
  const g=new THREE.Group(),skin=new THREE.MeshStandardMaterial({color:["#d2a17f","#b77d5d","#e0b99a","#8b604b"][i%4]}),shirt=new THREE.MeshStandardMaterial({color:player?"#47796e":["#47738a","#a16d53","#b4a06b","#586c59","#82718b","#ded8c8"][i%6]}),pants=new THREE.MeshStandardMaterial({color:["#303c45","#48423b","#35443b","#56515b"][i%4]});
@@ -97,8 +97,8 @@ export default function RealCityView({location,onStatus}){
   try{
    scene=new THREE.Scene();scene.background=new THREE.Color("#b9d0dc");scene.fog=new THREE.Fog("#b9d0dc",220,620);
    camera=new THREE.PerspectiveCamera(66,Math.max(.1,el.clientWidth/el.clientHeight),.1,1000);
-   renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio||1,.85));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;el.appendChild(renderer.domElement);
-   scene.add(new THREE.HemisphereLight(0xf4f8ff,0x9a8d77,2.1));const sun=new THREE.DirectionalLight(0xfff0d4,2.0);sun.position.set(-80,120,60);scene.add(sun);
+   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
+   scene.add(new THREE.HemisphereLight(0xf4f8ff,0x81796b,2.5));const sun=new THREE.DirectionalLight(0xfff4df,2.6);sun.position.set(-80,120,60);scene.add(sun);
    const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshBasicMaterial({color:"#aaa795"}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
    const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);
    
