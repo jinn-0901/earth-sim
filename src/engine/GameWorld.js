@@ -17,7 +17,7 @@ export class GameWorld {
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 500);
     this.camera.position.set(0, 8, 13);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -28,6 +28,9 @@ export class GameWorld {
     this.speed = 0;
     this.playerPosition = new THREE.Vector3(0, 0, 7);
     this.playerYaw = 0;
+    this.cameraYaw = Math.PI;
+    this.cameraPitch = 0.28;
+    this.cameraDistance = 8.5;
     this.npcs = [];
     this.buildings = [];
     this.createLights();
@@ -131,11 +134,17 @@ export class GameWorld {
           this.buildings.push(building);
           const roof = this.box(w * 0.72, 0.22, d * 0.72, "#69777a", x, h, z, false);
           roof.castShadow = false;
-          if (h > 14) {
-            for (let wx = -1; wx <= 1; wx++) {
-              const windowStrip = new THREE.Mesh(new THREE.BoxGeometry(0.13, h * 0.55, d + 0.03), this.mat("#536c72"));
-              windowStrip.position.set(x + wx * (w / 3), h * 0.58, z);
-              this.scene.add(windowStrip);
+          const glassMat = new THREE.MeshStandardMaterial({ color:"#526d78", roughness:0.28, metalness:0.18 });
+          const cols=Math.max(2,Math.floor(w/1.25));
+          const rows=Math.max(2,Math.floor(h/2.3));
+          for(let row=0;row<rows;row++){
+            for(let col=0;col<cols;col++){
+              const pane=new THREE.Mesh(new THREE.BoxGeometry(0.58,0.92,0.055),glassMat);
+              pane.position.set(x-w/2+(col+0.5)*w/cols,1.25+row*(h-1.8)/rows,z+d/2+0.035);
+              this.scene.add(pane);
+              const sidePane=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.92,0.58),glassMat);
+              sidePane.position.set(x+w/2+0.035,1.25+row*(h-1.8)/rows,z-d/2+(col+0.5)*d/cols);
+              this.scene.add(sidePane);
             }
           }
         }
@@ -172,14 +181,23 @@ export class GameWorld {
 
   makePerson(color, scale = 1) {
     const group = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32 * scale, 0.7 * scale, 4, 8), this.mat(color));
-    body.position.y = 1.05 * scale;
-    body.castShadow = true;
-    group.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24 * scale, 12, 10), this.mat("#d7b49a"));
-    head.position.y = 1.72 * scale;
-    head.castShadow = true;
-    group.add(head);
+    const skin = this.mat("#d7ad91",0.92);
+    const shirt = this.mat(color,0.78);
+    const pants = this.mat("#303b46",0.9);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.29*scale,0.62*scale,5,10),shirt);
+    torso.position.y=1.12*scale; torso.castShadow=true; group.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22*scale,18,14),skin);
+    head.position.y=1.72*scale; head.castShadow=true; group.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.225*scale,16,10,0,Math.PI*2,0,Math.PI*0.48),this.mat("#292827"));
+    hair.position.y=1.79*scale; group.add(hair);
+    [-1,1].forEach(side=>{
+      const arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.095*scale,0.48*scale,4,8),shirt);
+      arm.position.set(side*0.37*scale,1.12*scale,0); arm.rotation.z=side*-0.12; arm.castShadow=true; group.add(arm);
+      const leg=new THREE.Mesh(new THREE.CapsuleGeometry(0.12*scale,0.48*scale,4,8),pants);
+      leg.position.set(side*0.14*scale,0.43*scale,0); leg.castShadow=true; group.add(leg);
+      const shoe=new THREE.Mesh(new THREE.BoxGeometry(0.23*scale,0.12*scale,0.34*scale),this.mat("#202326"));
+      shoe.position.set(side*0.14*scale,0.13*scale,0.06*scale); group.add(shoe);
+    });
     return group;
   }
 
@@ -191,22 +209,33 @@ export class GameWorld {
 
   createVehicle() {
     this.vehicle = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 4.2), this.mat("#c45d48"));
-    body.position.y = 0.75;
-    body.castShadow = true;
-    this.vehicle.add(body);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.8, 2), this.mat("#a8c4c6", 0.4));
-    cabin.position.set(0, 1.48, -0.2);
-    cabin.castShadow = true;
-    this.vehicle.add(cabin);
-    [-1, 1].forEach(x => [-1.35, 1.35].forEach(z => {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 14), this.mat("#202528"));
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(x, 0.43, z);
-      this.vehicle.add(wheel);
+    const paint = this.mat("#c6382f", 0.34);
+    const glass = new THREE.MeshStandardMaterial({ color: "#8fb8c4", roughness: 0.18, metalness: 0.28 });
+    const dark = this.mat("#171d20", 0.72);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.72, 4.35), paint);
+    body.position.y = 0.78; body.castShadow = true; body.receiveShadow = true; this.vehicle.add(body);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.22, 1.12), paint);
+    hood.position.set(0, 1.16, 1.42); this.vehicle.add(hood);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.88, 2.05), glass);
+    cabin.position.set(0, 1.52, -0.18); cabin.castShadow = true; this.vehicle.add(cabin);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.12, 1.9), paint);
+    roof.position.set(0, 2.0, -0.2); this.vehicle.add(roof);
+    [-0.72,0.72].forEach(x=>{
+      const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.2,0.08), new THREE.MeshStandardMaterial({color:"#fff2c5",emissive:"#ffe3a0",emissiveIntensity:0.55}));
+      headlight.position.set(x,0.92,2.2); this.vehicle.add(headlight);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.42,0.2,0.08), new THREE.MeshStandardMaterial({color:"#e74b3e",emissive:"#9c100b",emissiveIntensity:0.5}));
+      tail.position.set(x,0.9,-2.2); this.vehicle.add(tail);
+    });
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.16,0.16,0.16), dark);
+    bumper.position.set(0,0.42,2.18); this.vehicle.add(bumper);
+    [-1,1].forEach(x=>[-1.38,1.38].forEach(z=>{
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.43,0.43,0.27,20), dark);
+      tire.rotation.z=Math.PI/2; tire.position.set(x,0.43,z); tire.castShadow=true; this.vehicle.add(tire);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.285,16), this.mat("#9ba3a5",0.35));
+      hub.rotation.z=Math.PI/2; hub.position.set(x*1.015,0.43,z); this.vehicle.add(hub);
     }));
     this.vehicle.position.set(0, 0, 11);
-    this.vehicle.visible = false;
+    this.vehicle.visible = true;
     this.scene.add(this.vehicle);
   }
 
@@ -270,7 +299,10 @@ export class GameWorld {
     } else {
       const moving = forward !== 0 || turn !== 0;
       if (moving) {
-        const direction = new THREE.Vector3(turn, 0, forward).normalize();
+        const moveYaw = this.cameraYaw;
+        const forwardVector = new THREE.Vector3(-Math.sin(moveYaw), 0, -Math.cos(moveYaw));
+        const rightVector = new THREE.Vector3(Math.cos(moveYaw), 0, -Math.sin(moveYaw));
+        const direction = forwardVector.multiplyScalar(forward).add(rightVector.multiplyScalar(turn)).normalize();
         this.playerYaw = Math.atan2(direction.x, direction.z);
         const pace = this.keys.ShiftLeft ? 9 : 5;
         this.playerPosition.addScaledVector(direction, pace * dt);
@@ -283,10 +315,12 @@ export class GameWorld {
 
     const target = this.isDriving ? this.vehicle.position : this.playerPosition;
     const yaw = this.isDriving ? this.vehicle.rotation.y : this.playerYaw;
-    const offset = new THREE.Vector3(Math.sin(yaw) * 9, this.isDriving ? 5.2 : 4.5, Math.cos(yaw) * 9);
+    const orbitYaw = this.cameraYaw + (this.isDriving ? this.vehicle.rotation.y : 0);
+    const horizontal = Math.cos(this.cameraPitch) * this.cameraDistance;
+    const offset = new THREE.Vector3(Math.sin(orbitYaw) * horizontal, 2.2 + Math.sin(this.cameraPitch) * this.cameraDistance, Math.cos(orbitYaw) * horizontal);
     const desired = target.clone().add(offset);
     this.camera.position.lerp(desired, 1 - Math.pow(0.001, dt));
-    this.camera.lookAt(target.x, target.y + 1.25, target.z);
+    this.camera.lookAt(target.x, target.y + (this.isDriving ? 1.1 : 1.35), target.z);
 
     this.npcs.forEach((npc, i) => {
       const p = npc.userData;
