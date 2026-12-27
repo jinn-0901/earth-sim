@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-const DATASET = "https://huggingfacesco/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
+const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
 const LAYER_COLORS = [
   "#303638", "#a7a49d", "#888780", "#5f7955", "#47758a", "#aaa69d",
   "#e4e1d9", "#d4b64f", "#c4ad7c", "#777a79", "#85847d", "#c9b17e",
@@ -673,10 +673,10 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
   const cars=records.filter(p=>p.type===5),poles=records.filter(p=>p.type===6);
   const month=new Date().getMonth()+1;
   const season=month>=3&&month<=5?"spring":month>=6&&month<=8?"summer":month>=9&&month<=11?"autumn":"winter";
-  const trunkGeo=new THREE.CylinderGeometry(.13,.22,1,7),branchGeo=new THREE.CylinderGeometry(.035,.08,1,5);
+  const trunkGeo=new THREE.CylinderGeometry(.13,.22,1,7),branchGeo=new THREE.CylinderGeometry(.035,.08,1,5),crownGeo=new THREE.IcosahedronGeometry(1,1);
   const bark=new THREE.MeshStandardMaterial({color:"#594333",roughness:1});
   const trunkMesh=new THREE.InstancedMesh(trunkGeo,bark,trees.length);
-  const branchMesh=new THREE.InstancedMesh(branchGeo,bark,trees.length*56);
+  const branchMesh=new THREE.InstancedMesh(branchGeo,bark,trees.length*72);
   const leafColors=season==="spring"?["#b7c98a","#d7a6ad","#f0c9ca"]:season==="autumn"?["#b65f32","#c58a3e","#8e4937"]:season==="winter"?[]:["#315c3d","#47764a","#66844c"];
   const leafMeshes=leafColors.map(color=>new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.72,1),new THREE.MeshStandardMaterial({color,roughness:.94}),trees.length*14));
   const blossomMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(.105,7,6),new THREE.MeshStandardMaterial({color:"#f2dce0",roughness:.72}),trees.length*21);
