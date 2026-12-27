@@ -124,6 +124,29 @@ function groundHeightAtOrigin(chunks, targetEast, targetNorth) {
 }
 
 
+function addKoiFromWaterLayer(scene, positions, indices, mobileQuality) {
+  if(!indices||indices.length<3)return;
+  const fishCount=mobileQuality?2:4,group=new THREE.Group();scene.add(group);
+  const bodyGeo=new THREE.SphereGeometry(1,9,7);
+  const white=new THREE.MeshStandardMaterial({color:"#eee9d9",roughness:.34});
+  const orange=new THREE.MeshStandardMaterial({color:"#d66b35",roughness:.4});
+  const black=new THREE.MeshStandardMaterial({color:"#252b2d",roughness:.42});
+  const fish=[];
+  for(let i=0;i<fishCount;i++){
+    const tri=(i* Math.max(1,Math.floor(indices.length/3/fishCount)))%Math.max(1,Math.floor(indices.length/3));
+    const ids=[indices[tri*3],indices[tri*3+1],indices[tri*3+2]];
+    const cx=(positions[ids[0]*3]+positions[ids[1]*3]+positions[ids[2]*3])/3;
+    const cy=(positions[ids[0]*3+1]+positions[ids[1]*3+1]+positions[ids[2]*3+1])/3;
+    const cz=(positions[ids[0]*3+2]+positions[ids[1]*3+2]+positions[ids[2]*3+2])/3;
+    const root=new THREE.Group(),body=new THREE.Mesh(bodyGeo,white);
+    body.scale.set(.58,.18,.23);root.add(body);
+    const patch=new THREE.Mesh(bodyGeo,i%2?orange:black);patch.scale.set(.22,.185,.232);patch.position.x=.16;root.add(patch);
+    const tail=new THREE.Mesh(new THREE.ConeGeometry(.15,.32,5),white);tail.rotation.z=Math.PI/2;tail.position.x=-.46;root.add(tail);
+    group.add(root);fish.push({root,cx,cy,cz,phase:i*2.1});
+  }
+  const animation={update(dt,time){fish.forEach(f=>{const a=time*.00025+f.phase;f.root.position.set(f.cx+Math.cos(a)*.65,f.cy+.13+Math.sin(a*2)*.025,f.cz+Math.sin(a*1.3)*.65);f.root.rotation.y=-Math.atan2(Math.cos(a*1.3),-Math.sin(a));});}};
+  scene.userData.koiAnimations||=[];scene.userData.koiAnimations.push(animation);
+}
 function createGroundSampler(chunks, east, north, groundOffset) {
   const cellSize = 20, cells = new Map();
   for (const tile of chunks) for (const layer of tile.layers) {
@@ -728,6 +751,19 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
   branchMesh.count=branchCount;branchMesh.instanceMatrix.needsUpdate=true;branchMesh.castShadow=true;parent.add(branchMesh);
   leafMeshes.forEach((mesh,i)=>{mesh.count=leafCounts[i];mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;parent.add(mesh);});
   blossomMesh.count=flowerCount;blossomMesh.instanceMatrix.needsUpdate=true;parent.add(blossomMesh);
+  const lanternCount=Math.min(trees.length,options.mobileQuality?3:8);
+  const lanternWood=new THREE.MeshStandardMaterial({color:"#40352b",roughness:.9});
+  const lanternPaper=new THREE.MeshPhysicalMaterial({color:"#f3dfb9",roughness:.82,transmission:.58,thickness:.12,transparent:true,opacity:.88,emissive:"#9a6330",emissiveIntensity:.12,side:THREE.DoubleSide});
+  const lanternGlow=new THREE.MeshBasicMaterial({color:"#ffd99b"});
+  for(let i=0;i<lanternCount;i++){
+    const p=trees[Math.floor(i*trees.length/lanternCount)],root=new THREE.Group();root.position.set(p.x,p.y,p.z);
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.04,.06,1.1,6),lanternWood);post.position.y=.55;root.add(post);
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.56,8,1,true),lanternPaper);body.position.y=1.35;root.add(body);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(.36,.18,8),lanternWood);roof.position.y=1.72;root.add(roof);
+    const core=new THREE.Mesh(new THREE.SphereGeometry(.1,7,6),lanternGlow);core.position.y=1.35;root.add(core);
+    if(i<2){const light=new THREE.PointLight(0xffc77f,.45,6,2);light.position.y=1.35;light.userData.nightOnly=true;light.userData.nightIntensity:.9;root.add(light);}
+    parent.add(root);
+  }
   const poleGeo=new THREE.CylinderGeometry(.045,.075,5.2,7),poleMat=new THREE.MeshStandardMaterial({color:"#424a47",metalness:.55,roughness:.58});
   const armGeo=new THREE.BoxGeometry(1.05,.075,.075),headGeo=new THREE.BoxGeometry(.52,.16,.28);
   const headMat=new THREE.MeshStandardMaterial({color:"#f4e5bd",emissive:"#e8d39c",emissiveIntensity:.02});
@@ -799,6 +835,7 @@ export async function loadSeoulMap(scene, location, signal, status, options = {}
       const surfaceMaterial = groundMaterial(layer.material);
       const mesh = new THREE.Mesh(geometry, surfaceMaterial);
       mesh.receiveShadow = true; ground.add(mesh);
+      if(layer.material===4) addKoiFromWaterLayer(scene,positions,layer.indices,mobileQuality);
       if (surfaceMaterial.userData.animatedWater) {
         scene.userData.waterMaterials ||= [];
         scene.userData.waterMaterials.push(surfaceMaterial);
