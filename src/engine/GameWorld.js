@@ -22,7 +22,9 @@ export class GameWorld {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.12;
+    this.textureCache = {};
+    this.createSky();
     this.worldTime = 9.5;
     this.isDriving = false;
     this.speed = 0;
@@ -52,7 +54,9 @@ export class GameWorld {
     this.sun = new THREE.DirectionalLight("#fff1d5", 2.5);
     this.sun.position.set(-35, 55, 24);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.00018;
+    this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.camera.left = -65;
     this.sun.shadow.camera.right = 65;
     this.sun.shadow.camera.top = 65;
@@ -62,6 +66,24 @@ export class GameWorld {
 
   mat(color, roughness = 0.88) {
     return new THREE.MeshStandardMaterial({ color, roughness });
+  }
+
+  surfaceTexture(name, base, flecks, rx, ry) {
+    if (this.textureCache[name]) return this.textureCache[name];
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    const g = c.getContext("2d"); g.fillStyle = base; g.fillRect(0,0,256,256);
+    let seed = name.length * 7919;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i=0;i<4500;i++) { g.globalAlpha=.06+rnd()*.2; g.fillStyle=flecks[Math.floor(rnd()*flecks.length)]; const z=.5+rnd()*2; g.fillRect(rnd()*256,rnd()*256,z,z); }
+    g.globalAlpha=1;
+    if(name==="sidewalk"){g.strokeStyle="rgba(30,35,33,.2)";g.lineWidth=2;for(let p=0;p<=256;p+=64){g.beginPath();g.moveTo(p,0);g.lineTo(p,256);g.stroke();g.beginPath();g.moveTo(0,p);g.lineTo(256,p);g.stroke();}}
+    if(name==="asphalt"){for(let i=0;i<18;i++){g.fillStyle="rgba(10,14,16,.12)";g.beginPath();g.ellipse(rnd()*256,rnd()*256,2+rnd()*7,1+rnd()*3,rnd()*Math.PI,0,Math.PI*2);g.fill();}}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());this.textureCache[name]=t;return t;
+  }
+
+  createSky() {
+    const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color("#527b9d")},horizon:{value:new THREE.Color("#d6c9b6")},sun:{value:new THREE.Color("#ffe0b0")}},vertexShader:"varying vec3 v;void main(){vec4 p=modelMatrix*vec4(position,1.0);v=normalize(p.xyz-cameraPosition);gl_Position=projectionMatrix*viewMatrix*p;}",fragmentShader:"uniform vec3 top;uniform vec3 horizon;uniform vec3 sun;varying vec3 v;void main(){float h=max(normalize(v).y,0.0);vec3 c=mix(horizon,top,smoothstep(0.0,0.75,h));float d=max(dot(normalize(v),normalize(vec3(-0.45,0.55,0.3))),0.0);c+=sun*(pow(d,160.0)*1.5+pow(d,8.0)*0.1);gl_FragColor=vec4(c,1.0);}"});
+    this.sky=new THREE.Mesh(new THREE.SphereGeometry(190,32,18),m);this.sky.frustumCulled=false;this.scene.add(this.sky);
   }
 
   box(w, h, d, color, x, y, z, cast = true) {
@@ -74,7 +96,7 @@ export class GameWorld {
   }
 
   createGround() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), this.mat("#78867b"));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240,240), new THREE.MeshStandardMaterial({map:this.surfaceTexture("ground","#777d70",["#596454","#8b8d7a","#a09b83"],18,18),roughness:1}));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.04;
     ground.receiveShadow = true;
@@ -82,8 +104,8 @@ export class GameWorld {
   }
 
   createRoads() {
-    const roadMat = this.mat("#30363a");
-    const sidewalkMat = this.mat("#b8b7ad");
+    const roadMat = new THREE.MeshStandardMaterial({map:this.surfaceTexture("asphalt","#34383a",["#626566","#202729","#777777"],8,80),roughness:.96});
+    const sidewalkMat = new THREE.MeshStandardMaterial({map:this.surfaceTexture("sidewalk","#aaa99f",["#d0cec3","#777a75","#92928a"],12,90),roughness:.94});
     const curbMat = this.mat("#d1cec2");
     const lineMat = new THREE.MeshStandardMaterial({ color: "#e7dfc5", roughness: 0.8 });
     const crossMat = new THREE.MeshStandardMaterial({ color: "#e9e6d9", roughness: 0.9 });
@@ -156,7 +178,8 @@ export class GameWorld {
           const h = 7 + rand(index++) * 27;
           const floors = Math.max(2, Math.floor(h / 3));
           const wallColor = palette[Math.floor(rand(index++) * palette.length)];
-          const building = this.box(w, h, d, wallColor, x, 0, z);
+          const building = this.box(w,h,d,wallColor,x,0,z);
+          building.material = new THREE.MeshStandardMaterial({map:this.surfaceTexture("facade-"+Math.floor(rand(index++)*5),wallColor,["#ffffff","#777777","#a5a5a5"],2,Math.max(2,h/4)),color:wallColor,roughness:.92});
           this.buildings.push(building);
 
           const roof = this.box(w * 0.82, 0.18, d * 0.82, "#737b79", x, h, z, false);
@@ -428,12 +451,15 @@ export class GameWorld {
 
     this.worldTime = (this.worldTime + dt * 0.035) % 24;
     const daylight = Math.max(0.18, Math.sin((this.worldTime - 6) / 12 * Math.PI));
-    this.sun.intensity = 0.35 + daylight * 2.3;
-    this.ambient.intensity = 0.7 + daylight * 1.3;
+    this.sun.intensity = 0.18 + daylight * 2.65;
+    this.ambient.intensity = 0.42 + daylight * 1.48;
     const night = daylight < 0.3;
-    const sky = night ? "#17283a" : daylight < 0.55 ? "#bd9c83" : "#9eb9c5";
-    this.scene.background.set(sky);
-    this.scene.fog.color.set(sky);
+    const sky = night ? "#101d30" : daylight < 0.55 ? "#b58d78" : "#a9c4d2";
+    this.scene.background.set(sky); this.scene.fog.color.set(sky);
+    this.scene.fog.near = night ? 34 : 48; this.scene.fog.far = night ? 145 : 190;
+    this.sky.material.uniforms.top.value.set(night ? "#101d30" : daylight < 0.55 ? "#665d6b" : "#527b9d");
+    this.sky.material.uniforms.horizon.value.set(night ? "#344253" : daylight < 0.55 ? "#d4a17e" : "#d6c9b6");
+    this.sky.material.uniforms.sun.value.set(night ? "#9bb8e5" : "#ffe0b0");
   }
 
   animate() {
