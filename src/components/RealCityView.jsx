@@ -112,20 +112,22 @@ export default function RealCityView({ location, onStatus }) {
           avatar.position.x+=dx;avatar.position.z+=dz;
           if(groundHeightAt)avatar.position.y=groundHeightAt(avatar.position.x,avatar.position.z);
           if(Math.abs(m.x)+Math.abs(m.y)>.02){avatar.rotation.y=yaw;const swing=Math.sin(t*.012)*.22;avatar.userData.legs.forEach((leg,i)=>leg.rotation.x=swing*(i?1:-1));avatar.userData.arms.forEach((arm,i)=>arm.rotation.x=swing*(i?-1:1));}
-          // Frame the street ahead instead of aiming directly at the avatar.
+          // Keep the avatar in frame: camera stays behind the player,
+          // while the look target is only a short distance into the street.
           const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+          const cameraDistance = mobileQuality ? 9.5 : 8.2;
+          const cameraHeight = mobileQuality ? 5.1 : 4.3;
+          const desiredCamera = new THREE.Vector3(
+            avatar.position.x - forward.x * cameraDistance,
+            avatar.position.y + cameraHeight + pitch * 2,
+            avatar.position.z - forward.z * cameraDistance
+          );
           const target = new THREE.Vector3(
-            avatar.position.x + forward.x * (mobileQuality ? 5.5 : 4.2),
-            avatar.position.y + 1.25,
-            avatar.position.z + forward.z * (mobileQuality ? 5.5 : 4.2)
+            avatar.position.x + forward.x * (mobileQuality ? 2.6 : 2.2),
+            avatar.position.y + 1.15,
+            avatar.position.z + forward.z * (mobileQuality ? 2.6 : 2.2)
           );
-          const followDistance = mobileQuality ? 6.2 : 6.4;
-          const offset = new THREE.Vector3(
-            -forward.x * followDistance,
-            (mobileQuality ? 5.0 : 4.0) + pitch * 2,
-            -forward.z * followDistance
-          );
-          camera.position.lerp(target.clone().add(offset), 1 - Math.exp(-5.5 * dt));
+          camera.position.lerp(desiredCamera, 1 - Math.exp(-6.5 * dt));
           camera.lookAt(target);
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}
         realWorld?.update(dt,camera);
