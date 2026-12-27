@@ -102,6 +102,8 @@ function addBuilding(scene,w,o,i,obstacles,terrain){
  roof.position.y=baseY+height+.035;scene.add(roof);
  const bounds=pts.reduce((b,p)=>({minX:Math.min(b.minX,p[0]),maxX:Math.max(b.maxX,p[0]),minZ:Math.min(b.minZ,p[1]),maxZ:Math.max(b.maxZ,p[1])}),{minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity});
  const bw=bounds.maxX-bounds.minX,bz=bounds.maxZ-bounds.minZ;
+ let front=null;for(let e=0;e<pts.length;e++){const a=pts[e],b=pts[(e+1)%pts.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!front||len>front.len)front={a,b,len};}
+ if(front&&front.len>3.5){const dx=front.b[0]-front.a[0],dz=front.b[1]-front.a[1],nx=-dz/front.len,nz=dx/front.len,mx=(front.a[0]+front.b[0])/2,mz=(front.a[1]+front.b[1])/2,angle=Math.atan2(nx,nz),doorMat=new THREE.MeshStandardMaterial({color:category==="commercial"?"#52676a":"#59483a",roughness:.55}),door=new THREE.Mesh(new THREE.BoxGeometry(1.05,2.25,.12),doorMat),frameDoor=new THREE.Mesh(new THREE.BoxGeometry(1.28,2.42,.09),new THREE.MeshStandardMaterial({color:"#d0c7b6",roughness:.9}));door.position.set(mx-nx*.12,baseY+1.15,mz-nz*.12);frameDoor.position.set(mx-nx*.07,baseY+1.21,mz-nz*.07);door.rotation.y=angle;frameDoor.rotation.y=angle;scene.add(frameDoor,door);}
  if(category==="house"&&height<9&&Math.min(bw,bz)>5){
   const ridge=new THREE.Mesh(new THREE.ConeGeometry(1,1,4),new THREE.MeshStandardMaterial({color:tags["roof:colour"]||["#76594a","#8a6250","#686b61","#9b765d"][i%4],roughness:.92}));
   ridge.rotation.y=Math.PI/4;ridge.scale.set(bw*.56,Math.max(2.2,Math.min(bw,bz)*.34),bz*.56);ridge.position.set((bounds.minX+bounds.maxX)/2,baseY+height+ridge.scale.y*.38,(bounds.minZ+bounds.maxZ)/2);scene.add(ridge);
@@ -165,7 +167,7 @@ function addLandcover(scene,w,o,terrain,index){
  const center=pts.reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);
  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}));
  mesh.rotation.x=-Math.PI/2;mesh.position.y=terrain.heightAt(center[0],center[1])+.045;scene.add(mesh);
- if(["forest","wood","orchard"].includes(kind)||area>1800){
+ if(["forest","wood","orchard","park","garden","village_green"].includes(kind)){
   const bounds=pts.reduce((b,p)=>({minX:Math.min(b.minX,p[0]),maxX:Math.max(b.maxX,p[0]),minZ:Math.min(b.minZ,p[1]),maxZ:Math.max(b.maxZ,p[1])}),{minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity});
   const count=Math.min(110,Math.max(5,Math.floor(area/(kind==="forest"||kind==="wood"?85:180))));
   const trunkMat=new THREE.MeshStandardMaterial({color:"#65513c",roughness:1});
@@ -176,9 +178,9 @@ function addLandcover(scene,w,o,terrain,index){
    const p=[bounds.minX+rx*(bounds.maxX-bounds.minX),bounds.minZ+rz*(bounds.maxZ-bounds.minZ)];
    if(pointInPolygon(p,pts)&&!positions.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<4.2))positions.push(p);
   }
-  const trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.18,2.2,7),trunkMat,positions.length),crowns=leafMats.map(m=>new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.12,1),m,positions.length)),dummy=new THREE.Object3D();
-  positions.forEach((p,n)=>{const y=terrain.heightAt(p[0],p[1]),scale=.78+(n%4)*.09;dummy.position.set(p[0],y+1.1*scale,p[1]);dummy.scale.setScalar(scale);dummy.updateMatrix();trunks.setMatrixAt(n,dummy.matrix);dummy.position.y=y+2.65*scale;dummy.updateMatrix();crowns[n%3].setMatrixAt(n,dummy.matrix);});
-  trunks.instanceMatrix.needsUpdate=true;scene.add(trunks);crowns.forEach(m=>{m.instanceMatrix.needsUpdate=true;scene.add(m);});
+  const trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.18,2.2,7),trunkMat,positions.length),counts=leafMats.map((_,i)=>positions.filter((p,n)=>n%3===i).length),crowns=leafMats.map((m,i)=>new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.12,1),m,counts[i])),counters=[0,0,0],dummy=new THREE.Object3D();
+  positions.forEach((p,n)=>{const y=terrain.heightAt(p[0],p[1]),scale=.78+(n%4)*.09;dummy.position.set(p[0],y+1.1*scale,p[1]);dummy.scale.setScalar(scale);dummy.updateMatrix();trunks.setMatrixAt(n,dummy.matrix);dummy.position.y=y+2.65*scale;dummy.updateMatrix();const ci=n%3;crowns[ci].setMatrixAt(counters[ci]++,dummy.matrix);});
+  trunks.instanceMatrix.needsUpdate=true;scene.add(trunks);crowns.forEach(m=>{m.instanceMatrix.needsUpdate=true;if(m.count)scene.add(m);});
  }
  if(["park","garden","playground","recreation_ground"].includes(kind)){
   const benchMat=new THREE.MeshStandardMaterial({color:"#80654b",roughness:.9}),metal=new THREE.MeshStandardMaterial({color:"#4e5955",roughness:.7});
@@ -283,20 +285,21 @@ function person(scene,i,player=false){
  g.userData={arms,legs};scene.add(g);return g;
 }
 async function loadTerrain(scene,origin,latSpan,lonSpan,signal){
- const rows=9,cols=9,latitudes=[],longitudes=[];
+ const rows=13,cols=13,latitudes=[],longitudes=[];
  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){latitudes.push(origin[1]+latSpan-r/(rows-1)*latSpan*2);longitudes.push(origin[0]-lonSpan+c/(cols-1)*lonSpan*2);}
  const params=new URLSearchParams({latitude:latitudes.join(","),longitude:longitudes.join(",")});
  const response=await fetch(ELEVATION_API+"?"+params.toString(),{signal});if(!response.ok)throw Error("Elevation request failed");
- const values=(await response.json()).elevation;if(!Array.isArray(values)||values.length!==81||values.some(v=>!Number.isFinite(v)))throw Error("Invalid elevation grid");
+ const values=(await response.json()).elevation;if(!Array.isArray(values)||values.length!==169||values.some(v=>!Number.isFinite(v)))throw Error("Invalid elevation grid");
  const minX=-lonSpan*111320*Math.cos(origin[1]*Math.PI/180),maxX=-minX,minZ=-latSpan*111320,maxZ=-minZ,base=values[40],scale=.82;
  const terrain={heightForElevation:e=>(e-base)*scale,heightAt(x,z){
-  const u=clamp((x-minX)/(maxX-minX)*8,0,8),v=clamp((z-minZ)/(maxZ-minZ)*8,0,8),x0=Math.floor(u),z0=Math.floor(v),x1=Math.min(8,x0+1),z1=Math.min(8,z0+1),tx=u-x0,tz=v-z0;
-  const a=values[z0*9+x0]*(1-tx)+values[z0*9+x1]*tx,b=values[z1*9+x0]*(1-tx)+values[z1*9+x1]*tx;return (a*(1-tz)+b*tz-base)*scale;
+  const u=clamp((x-minX)/(maxX-minX*12,0,12),v=clamp((z-minZ)/(maxZ-minZ)*12,0,12),x0=Math.floor(u),z0=Math.floor(v),x1=Math.min(12,x0+1),z1=Math.min(12,z0+1),tx=u-x0,tz=v-z0;
+  const a=values[z0*13+x0]*(1-tx)+values[z0*13+x1]*tx,b=values[z1*13+x0]*(1-tx)+values[z1*13+x1]*tx;return (a*(1-tz)+b*tz-base)*scale;
  }};
- const n=40,positions=[],indices=[],colors=[];
+ const n=56,positions=[],indices=[],colors=[];
  for(let r=0;r<=n;r++)for(let c=0;c<=n;c++){const x=minX+(maxX-minX)*c/n,z=minZ+(maxZ-minZ)*r/n,y=terrain.heightAt(x,z),shade=clamp(.68+y/260,.45,.9);positions.push(x,y,z);colors.push(.38*shade,.48*shade,.29*shade);if(r<n&&c<n){const a=r*(n+1)+c,b=a+1,d=(r+1)*(n+1)+c,e=d+1;indices.push(a,d,b,b,d,e);}}
  const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
- scene.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})));
+ const canvas=document.createElement("canvas");canvas.width=canvas.height=256;const ctx=canvas.getContext("2d");ctx.fillStyle="#77836a";ctx.fillRect(0,0,256,256);let seed=9381;for(let k=0;k<5200;k++){seed=(seed*1664525+1013904223)>>>0;const x=seed%256;seed=(seed*1664525+1013904223)>>>0;const y=seed%256;ctx.globalAlpha=.04+(seed%20)/180;ctx.fillStyle=seed%3?"#d0c6a0":"#384b36";ctx.fillRect(x,y,1+(seed%3),1+(seed%3));}ctx.globalAlpha=1;const groundTexture=new THREE.CanvasTexture(canvas);groundTexture.wrapS=groundTexture.wrapT=THREE.RepeatWrapping;groundTexture.repeat.set(24,24);groundTexture.colorSpace=THREE.SRGBColorSpace;
+ scene.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:groundTexture,vertexColors:true,roughness:1,side:THREE.DoubleSide})));
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(1500,1500),new THREE.MeshStandardMaterial({color:"#aeb19b",roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.y=Math.min(...values.map(terrain.heightForElevation))-5;scene.add(floor);return terrain;
 }
 function addWater(scene,w,o,terrain){
