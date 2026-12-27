@@ -43,6 +43,7 @@ function addBuildingModels(scene, elements, origin) {
   const roofMaterial = new THREE.MeshStandardMaterial({ color: "#8b8981", roughness: 0.92 });
   const edgeMaterial = new THREE.LineBasicMaterial({ color: "#77766f", transparent: true, opacity: 0.55 });
   const group = new THREE.Group();
+  group.userData.origin = origin;
 
   elements.slice(0, 650).forEach((item) => {
     const points = item.geometry;
@@ -223,7 +224,7 @@ export default function RealCityView({ city, district, onStatus }) {
         render: (gl, matrix) => {
           if (!buildingRenderer || !buildingCamera) return;
           const center = map.getCenter();
-          const origin = currentGroup?.userData.origin || center;
+          const origin = currentGroup?.userData.origin || [center.lng, center.lat];
           const mercator = maplibre.MercatorCoordinate.fromLngLat({ lng: origin[0], lat: origin[1] });
           const scale = mercator.meterInMercatorCoordinateUnits();
           const model = new THREE.Matrix4()
@@ -233,7 +234,6 @@ export default function RealCityView({ city, district, onStatus }) {
           buildingCamera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(model);
           buildingRenderer.resetState();
           buildingRenderer.render(buildingScene, buildingCamera);
-          activeMap.triggerRepaint();
         },
         onRemove: () => {
           if (buildingRenderer) buildingRenderer.dispose();
