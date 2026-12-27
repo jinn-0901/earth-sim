@@ -230,7 +230,7 @@ function facadeEmissiveTexture(type, variant) {
     const w = cellW * .66, h = cellH * (family === "office" ? .76 : .62);
     g.fillStyle = seed(row * 23 + col * 53) > .18 ? "#d9a96e" : "#c98e55";
     g.fillRect(x, y, w, h);
-    g.fillStyle = "#ffffff55"; g.fillRect(x + 2, y + 2, Math.max(1, w * .12), h - 4);
+    g.fillStyle = "#f3c98a22"; g.fillRect(x + 2, y + 2, Math.max(1, w * .12), h - 4);
   }
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 4;
