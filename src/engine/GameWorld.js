@@ -270,8 +270,8 @@ export class GameWorld {
     } else {
       const moving = forward !== 0 || turn !== 0;
       if (moving) {
-        this.playerYaw = Math.atan2(turn, forward) + this.camera.rotation.y;
-        const direction = new THREE.Vector3(Math.sin(this.playerYaw), 0, Math.cos(this.playerYaw));
+        const direction = new THREE.Vector3(turn, 0, forward).normalize();
+        this.playerYaw = Math.atan2(direction.x, direction.z);
         const pace = this.keys.ShiftLeft ? 9 : 5;
         this.playerPosition.addScaledVector(direction, pace * dt);
         this.playerPosition.x = THREE.MathUtils.clamp(this.playerPosition.x, -105, 105);
