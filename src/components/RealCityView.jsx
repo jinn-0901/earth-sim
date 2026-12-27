@@ -158,6 +158,7 @@ export default function RealCityView({ city, district, onStatus }) {
     let buildingCamera;
     let buildingLayer;
     let currentGroup;
+    let fallbackExtrusions = [];
     let lastLoadedCenter = null;
     let loading = false;
     let refreshTimer;
@@ -183,6 +184,8 @@ export default function RealCityView({ city, district, onStatus }) {
         if (!response.ok) throw new Error("건물 지도 데이터 응답 오류");
         const data = await response.json();
         if (!buildingScene || !buildingLayer) return;
+        fallbackExtrusions.forEach((layerId) => { if (map.getLayer(layerId)) map.removeLayer(layerId); });
+        fallbackExtrusions = [];
         if (currentGroup) {
           buildingScene.remove(currentGroup);
           currentGroup.traverse((object) => {
@@ -204,7 +207,7 @@ export default function RealCityView({ city, district, onStatus }) {
 
     map.on("load", () => {
       const style = map.getStyle();
-      style.layers.filter((layer) => layer.type === "fill-extrusion").forEach((layer) => map.removeLayer(layer.id));
+      fallbackExtrusions = style.layers.filter((layer) => layer.type === "fill-extrusion").map((layer) => layer.id);
       const firstSymbol = style.layers.find((layer) => layer.type === "symbol");
       buildingLayer = {
         id: "earth-sim-building-models",
