@@ -37,15 +37,31 @@ export default function GameView({ city, district, onStatus, onWorldReady }) {
     if (worldRef.current) worldRef.current.keys[code] = value;
   };
 
+  const dragRef = useRef(null);
+  const onPointerDown = (event) => {
+    if (event.target.closest(".touch-controls")) return;
+    dragRef.current = { x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const onPointerMove = (event) => {
+    if (!dragRef.current || !worldRef.current) return;
+    const dx = event.clientX - dragRef.current.x;
+    const dy = event.clientY - dragRef.current.y;
+    dragRef.current = { x: event.clientX, y: event.clientY };
+    worldRef.current.cameraYaw -= dx * 0.006;
+    worldRef.current.cameraPitch = Math.max(-0.05, Math.min(0.85, worldRef.current.cameraPitch + dy * 0.004));
+  };
+  const onPointerUp = () => { dragRef.current = null; };
+
   return (
-    <div className="game-view">
+    <div className="game-view" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
       <canvas ref={canvasRef} className="game-canvas" aria-label="3D 도시 탐험 화면" />
       <div className="touch-controls">
         <div className="touch-pad">
           <button onPointerDown={hold("KeyW", true)} onPointerUp={hold("KeyW", false)} onPointerLeave={hold("KeyW", false)}>▲</button>
           <div><button onPointerDown={hold("KeyA", true)} onPointerUp={hold("KeyA", false)} onPointerLeave={hold("KeyA", false)}>◀</button><button onPointerDown={hold("KeyS", true)} onPointerUp={hold("KeyS", false)} onPointerLeave={hold("KeyS", false)}>▼</button><button onPointerDown={hold("KeyD", true)} onPointerUp={hold("KeyD", false)} onPointerLeave={hold("KeyD", false)}>▶</button></div>
         </div>
-        <button className="touch-action" onClick={() => worldRef.current?.toggleVehicle()}>E · 탑승</button>
+        <button className="touch-action" onClick={() => worldRef.current?.toggleVehicle()}>차량 탑승</button>
       </div>
     </div>
   );
