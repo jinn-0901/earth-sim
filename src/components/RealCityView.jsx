@@ -58,12 +58,12 @@ function addBuilding(scene,w,o,i,obstacles,terrain){
  const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));shape.closePath();
  const wallGeo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
  wallGeo.rotateX(-Math.PI/2);wallGeo.computeVertexNormals();
+ const center=pts.reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);
  const baseY=terrain.heightAt(center[0],center[1]);const wall=new THREE.Mesh(wallGeo,buildingMaterial(i,tags));wall.position.y=baseY+.025;scene.add(wall);
  const roofColor=tags["roof:colour"]||tags["building:colour"]||["#77766e","#8b8175","#696e6b","#9a9284"][(i*3)%4];
  const roofGeo=new THREE.ShapeGeometry(shape);roofGeo.rotateX(-Math.PI/2);
  const roof=new THREE.Mesh(roofGeo,new THREE.MeshStandardMaterial({color:roofColor,roughness:.96,side:THREE.DoubleSide}));
  roof.position.y=baseY+height+.035;scene.add(roof);
- const center=pts.reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);
  const glassColors=["#344f59","#536b70","#728286","#425c66","#899797"];
  const glass=new THREE.MeshStandardMaterial({color:glassColors[(i*7)%glassColors.length],roughness:.24,metalness:.18,side:THREE.DoubleSide});
  const frame=new THREE.MeshStandardMaterial({color:String(tags["building:material"]||"").includes("brick")?"#8d8174":"#d0c9bd",roughness:.8});
@@ -215,6 +215,15 @@ function addWater(scene,w,o,terrain){
  }
  if(["river","stream","canal"].includes(tags.waterway)){const width=tags.waterway==="stream"?3.5:tags.waterway==="canal"?8:13;const level=pts.reduce((sum,p)=>sum+terrain.heightAt(p[0],p[1]),0)/pts.length;ribbon(scene,pts,width,level+.2,"#438da5");}
 }
+function addCoastline(scene,w,o,terrain,latSpan,lonSpan){
+ const all=(w.geometry||[]).map(p=>xy(p,o));if(all.length<2)return;
+ const maxX=lonSpan*111320*Math.cos(o[1]*Math.PI/180),maxZ=latSpan*111320,inside=p=>Math.abs(p[0])<maxX+180&&Math.abs(p[1])<maxZ+180;
+ const first=all.findIndex(inside);if(first<0)return;let last=first;while(last+1<all.length&&inside(all[last+1]))last++;
+ const coast=all.slice(Math.max(0,first-1),Math.min(all.length,last+2));if(coast.length<2)return;
+ const offset=coast.map((p,i)=>{const a=coast[Math.max(0,i-1)],b=coast[Math.min(coast.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;return [p[0]-dz/len*1800,p[1]+dx/len*1800];});
+ const shape=new THREE.Shape();coast.forEach((p,i)=>i?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));offset.slice().reverse().forEach(p=>shape.lineTo(p[0],-p[1]));shape.closePath();
+ const geo=new THREE.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);const sea=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:"#397f9b",roughness:.25,metalness:.12,side:THREE.DoubleSide}));sea.position.y=terrain.heightForElevation(0)+.12;scene.add(sea);
+}
 export default function RealCityView({location,onStatus}){
  const host=useRef(null),move=useRef({x:0,y:0}),joystick=useRef(null);
  useEffect(()=>{
@@ -231,7 +240,7 @@ export default function RealCityView({location,onStatus}){
    camera=new THREE.PerspectiveCamera(66,Math.max(.1,el.clientWidth/el.clientHeight),.1,1000);
    renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
    scene.add(new THREE.HemisphereLight(0xf4f8ff,0x777b65,2.1));const sun=new THREE.DirectionalLight(0xfff0d8,2.3);sun.position.set(-80,120,60);scene.add(sun);
-   const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshStandardMaterial({color:"#aeb19b",roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
+   
    const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);
    
    
@@ -248,6 +257,7 @@ export default function RealCityView({location,onStatus}){
      const water=ways.filter(w=>w.tags?.natural==="water"||w.tags?.water||w.tags?.landuse==="reservoir"||["riverbank","river","stream","canal"].includes(w.tags?.waterway));
      roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths,terrain));
      water.slice(0,80).forEach(w=>addWater(scene,w,origin,terrain));
+     ways.filter(w=>w.tags?.natural==="coastline").slice(0,12).forEach(w=>addCoastline(scene,w,origin,terrain,lat,lon));
      buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i,obstacles,terrain));
      addStreetFurniture(scene,paths,obstacles,terrain);traffic=createTraffic(scene,paths,terrain);
      player=person(scene,0,true);
