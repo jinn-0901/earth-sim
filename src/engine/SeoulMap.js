@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
 const LAYER_COLORS = [
@@ -756,7 +757,7 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
   const bark=new THREE.MeshStandardMaterial({color:"#594333",roughness:1});
   const trunkMesh=new THREE.InstancedMesh(trunkGeo,bark,trees.length);
   const branchMesh=new THREE.InstancedMesh(branchGeo,bark,trees.length*72);
-  const leafColors=season==="spring"?["#b7c98a","#d7a6ad","#f0c9ca"]:season==="autumn"?["#b65f32","#c58a3e","#8e4937"]:season==="winter"?[]:["#315c3d","#47764a","#66844c"];
+  const leafColors=season==="spring"?["#b7c98a","#d7a6ad","#f0c9ca"]:season==="autumn"?["#b65f32","#c58a3e","#8e4937"]:season==="winter"?["#294536"]:["#315c3d","#47764a","#66844c"];
   const leafMeshes=leafColors.map(color=>new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.72,1),new THREE.MeshStandardMaterial({color,roughness:.94}),trees.length*14));
   const blossomMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(.105,7,6),new THREE.MeshStandardMaterial({color:"#f2dce0",roughness:.72}),trees.length*21);
   const dummyTree=new THREE.Object3D(),up=new THREE.Vector3(0,1,0);
@@ -773,7 +774,7 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
       const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(p.x,p.y+baseY,p.z),new THREE.Vector3(p.x+Math.cos(angle)*spread*.22,p.y+baseY+.45*s,p.z+Math.sin(angle)*spread*.22),new THREE.Vector3(...mid),new THREE.Vector3(...tip)],false,"centripetal");
       const points=curve.getPoints(4);for(let j=0;j<points.length-1;j++)addBranch(points[j].toArray(),points[j+1].toArray(),(.085-j*.012)*s);
       for(let t=0;t<2;t++){const side=angle+(t?1:-1)*(.55+random(k*5+t)*.45),end=[tip[0]+Math.cos(side)*.62*s,tip[1]+(.18+random(k+t+19)*.35)*s,tip[2]+Math.sin(side)*.62*s];const twig=new THREE.CatmullRomCurve3([new THREE.Vector3(...mid),new THREE.Vector3(...tip),new THREE.Vector3(...end)],false,"centripetal").getPoints(3);for(let j=0;j<twig.length-1;j++)addBranch(twig[j].toArray(),twig[j+1].toArray(),(.042-j*.009)*s);}
-      if(leafMeshes.length)for(let n=0;n<(season==="summer"?2:3);n++){const v=Math.floor(random(k*11+n+27)*leafMeshes.length),slot=leafCounts[v]++;dummyTree.position.set(tip[0]+(random(k*13+n+33)-.5)*.72*s,tip[1]+(random(k*17+n+41)-.35)*.62*s,tip[2]+(random(k*19+n+47)-.5)*.72*s);const size=(.62+random(k*23+n+51)*.35)*s;dummyTree.scale.set(size*1.05,size*.82,size);dummyTree.rotation.set(random(k+n+55),random(k+n+56)*6,random(k+n+57));dummyTree.updateMatrix();leafMeshes[v].setMatrixAt(slot,dummyTree.matrix);}
+      if(leafMeshes.length && (season!=="winter" || p.type===7 || index%4===0))for(let n=0;n<(season==="winter"?2:season==="summer"?2:3);n++){const v=Math.floor(random(k*11+n+27)*leafMeshes.length),slot=leafCounts[v]++;dummyTree.position.set(tip[0]+(random(k*13+n+33)-.5)*.72*s,tip[1]+(random(k*17+n+41)-.35)*.62*s,tip[2]+(random(k*19+n+47)-.5)*.72*s);const size=(.62+random(k*23+n+51)*.35)*s;dummyTree.scale.set(size*1.05,size*.82,size);dummyTree.rotation.set(random(k+n+55),random(k+n+56)*6,random(k+n+57));dummyTree.updateMatrix();leafMeshes[v].setMatrixAt(slot,dummyTree.matrix);}
       if(season==="spring")for(let n=0;n<3;n++){dummyTree.position.set(tip[0]+(random(k*29+n+61)-.5)*.72*s,tip[1]+(random(k*31+n+67)-.35)*.55*s,tip[2]+(random(k*37+n+71)-.5)*.72*s);dummyTree.scale.setScalar(.72+random(k+n+73)*.45);dummyTree.updateMatrix();blossomMesh.setMatrixAt(flowerCount++,dummyTree.matrix);}
     }
   });
@@ -820,13 +821,13 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
   add(subways,new THREE.BoxGeometry(3.1,1.8,2.25),stationGlass,(p,d)=>{d.position.set(p.x,p.y+.92*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(subways,new THREE.BoxGeometry(3.35,.18,2.5),stationRoof,(p,d)=>{d.position.set(p.x,p.y+1.88*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(subways,new THREE.BoxGeometry(1.35,.34,.08),signMat,(p,d)=>{d.position.set(p.x,p.y+2.2*p.scale,p.z+1.1*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  const carBodyMat=new THREE.MeshStandardMaterial({color:"#68777c",roughness:.32,metalness:.28,clearcoat:.7});
+  const carBodyMat=new THREE.MeshStandardMaterial({color:"#68777c",roughness:.32,metalness:.18,clearcoat:.45});
   const carGlassMat=new THREE.MeshPhysicalMaterial({color:"#243943",roughness:.18,metalness:.16,clearcoat:1});
   const carWheelMat=new THREE.MeshStandardMaterial({color:"#171b1d",roughness:.95});
-  add(cars,new THREE.BoxGeometry(1.82,.48,3.55),carBodyMat,(p,d)=>{d.position.set(p.x,p.y+.58*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  add(cars,new THREE.BoxGeometry(1.48,.66,1.8),carGlassMat,(p,d)=>{d.position.set(p.x,p.y+1.08*p.scale,p.z-.08*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(cars,new RoundedBoxGeometry(1.82,.48,3.55,3,.16),carBodyMat,(p,d)=>{d.position.set(p.x,p.y+.58*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  add(cars,new RoundedBoxGeometry(1.46,.68,1.82,3,.2),carGlassMat,(p,d)=>{d.position.set(p.x,p.y+1.08*p.scale,p.z-.08*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(cars,new THREE.BoxGeometry(1.65,.055,.04),new THREE.MeshStandardMaterial({color:"#fff0c5",emissive:"#ffe7b4",emissiveIntensity:.8}),(p,d)=>{d.position.set(p.x,p.y+.76*p.scale,p.z+1.8*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  add(cars,new THREE.CylinderGeometry(.28,.28,.14,10),carWheelMat,(p,d)=>{d.position.set(p.x,p.y+.3*p.scale,p.z);d.rotation.set(0,p.angle,Math.PI/2);d.scale.setScalar(p.scale);});
+  add(cars,new THREE.CylinderGeometry(.29,.29,.16,16),carWheelMat,(p,d)=>{d.position.set(p.x,p.y+.3*p.scale,p.z);d.rotation.set(0,p.angle,Math.PI/2);d.scale.setScalar(p.scale);});
   add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
 }
