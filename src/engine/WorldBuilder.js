@@ -335,6 +335,12 @@ function addBuilding(way, origin, index, buildings, architecture) {
   roof.position.y = height + .035;
   architecture.add(roof);
   addArchitecturalGrammar(pts, height, type, index, architecture);
+  if(index%6===0){
+    const center=pts.reduce((sum,p)=>[sum[0]+p[0]/pts.length,sum[1]+p[1]/pts.length],[0,0]);
+    const contact=new THREE.Mesh(new THREE.CircleGeometry(Math.min(5,Math.max(1.8,Math.sqrt(area)*.22)),12),
+      new THREE.MeshBasicMaterial({color:"#171a1a",transparent:true,opacity:.1,depthWrite:false}));
+    contact.rotation.x=-Math.PI/2;contact.position.set(center[0],.018,center[1]);architecture.add(contact);
+  }
 
   // Building-part objects carry their own base elevation and can form stepped building masses.
   buildings.push(pts);
