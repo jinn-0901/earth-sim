@@ -46,6 +46,33 @@ function pointInPolygon(p,poly){
  }
  return inside;
 }
+function distanceToSegment(p,a,b){
+ const dx=b[0]-a[0],dz=b[1]-a[1],den=dx*dx+dz*dz||1;
+ const t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dz)/den,0,1);
+ return Math.hypot(p[0]-(a[0]+dx*t),p[1]-(a[1]+dz*t));
+}
+function clearOfBuildings(p,obstacles,clearance=1.8){
+ for(const poly of obstacles){
+  if(pointInPolygon(p,poly))return false;
+  for(let i=0;i<poly.length;i++)if(distanceToSegment(p,poly[i],poly[(i+1)%poly.length])<clearance)return false;
+ }
+ return true;
+}
+function findSpawn(paths,obstacles){
+ const candidates=[],directions=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]];
+ for(const path of paths)for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.1)continue;
+  const steps=Math.max(1,Math.ceil(len/3));
+  for(let j=0;j<=steps;j++){
+   const t=j/steps,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+   if(!clearOfBuildings(p,obstacles))continue;
+   const exits=directions.filter(d=>clearOfBuildings([p[0]+d[0]*4,p[1]+d[1]*4],obstacles)).length;
+   if(exits)candidates.push({p,exits,distance:Math.hypot(p[0],p[1])});
+  }
+ }
+ candidates.sort((a,b)=>b.exits-a.exits||a.distance-b.distance);
+ return candidates[0]?.p||[0,0];
+}
 function addBuilding(scene,w,o,i,obstacles,terrain){
  let pts=(w.geometry||[]).map(p=>xy(p,o));
  if(pts.length>1&&Math.hypot(pts[0][0]-pts[pts.length-1][0],pts[0][1]-pts[pts.length-1][1])<.2)pts=pts.slice(0,-1);
@@ -261,7 +288,7 @@ export default function RealCityView({location,onStatus}){
      buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i,obstacles,terrain));
      addStreetFurniture(scene,paths,obstacles,terrain);traffic=createTraffic(scene,paths,terrain);
      player=person(scene,0,true);
-     const nearest=paths.flat().sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1]))[0]||[0,0];player.position.set(nearest[0],terrain.heightAt(nearest[0],nearest[1]),nearest[1]);
+     const spawn=findSpawn(paths,obstacles);player.position.set(spawn[0],terrain.heightAt(spawn[0],spawn[1])+.08,spawn[1]);
      for(let i=0;i<Math.min(12,paths.length);i++){
       const path=paths[(i*5)%paths.length];if(path.length<2)continue;
       const p=path[Math.floor(path.length*.4)],npc=person(scene,i+1),nx=p[0]+(i%2?2.7:-2.7);npc.position.set(nx,terrain.heightAt(nx,p[1]),p[1]);npc.userData.path=path;npc.userData.idx=Math.min(path.length-1,Math.floor(path.length*.4)+1);npc.userData.terrain=terrain;npcs.push(npc);
