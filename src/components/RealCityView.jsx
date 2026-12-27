@@ -29,13 +29,14 @@ export default function RealCityView({ location, onStatus }) {
     const el=host.current; if(!el)return;
     let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null,groundHeightAt=null;
     const abort=new AbortController();
+    const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#b9c8ce"); scene.fog=new THREE.FogExp2("#b9c8ce",.00135);
       camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,5200);
       renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power",alpha:false,depth:true,stencil:false});
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25)); renderer.setSize(el.clientWidth,el.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileQuality ? 1 : 1.25)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.08;
-      renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
+      renderer.shadowMap.enabled=true; renderer.shadowMap.type=mobileQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
       const sky = new Sky();
       sky.name = "real-atmosphere-sky"; sky.scale.setScalar(4200);
       sky.material.uniforms.turbidity.value = 3.2;
@@ -56,7 +57,7 @@ export default function RealCityView({ location, onStatus }) {
       stars.name = "night-sky-stars"; stars.visible = false; scene.add(stars);
       const hemi=new THREE.HemisphereLight(0xd7e2e5,0x514b43,1.35);scene.add(hemi);
       const sun=new THREE.DirectionalLight(0xfff0d8,2.1);sun.name="world-sun";sun.position.set(-180,260,110);sun.castShadow=true;
-      sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-145;sun.shadow.camera.right=145;sun.shadow.camera.top=145;sun.shadow.camera.bottom=-145;sun.shadow.camera.near=.5;sun.shadow.camera.far=520;sun.shadow.bias=-.00012;sun.shadow.normalBias=.035;sun.shadow.radius=3;sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
+      sun.shadow.mapSize.set(mobileQuality ? 512 : 1024,mobileQuality ? 512 : 1024);sun.shadow.camera.left=-145;sun.shadow.camera.right=145;sun.shadow.camera.top=145;sun.shadow.camera.bottom=-145;sun.shadow.camera.near=.5;sun.shadow.camera.far=520;sun.shadow.bias=-.00012;sun.shadow.normalBias=.035;sun.shadow.radius=3;sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
       const fill=new THREE.DirectionalLight(0xc0d0d4,0.22);fill.position.set(140,80,-160);scene.add(fill);
       scene.userData.worldSky = sky; scene.userData.worldStars = stars; scene.userData.worldSun = sun;
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
