@@ -292,6 +292,7 @@ export default function RealCityView({location,onStatus}){
  const setStick=e=>{const r=joystick.current.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,limit=38,len=Math.hypot(dx,dy)||1;move.current.x=clamp(dx/Math.max(len,limit),-1,1);move.current.y=clamp(-dy/Math.max(len,limit),-1,1);const knob=joystick.current.querySelector(".stick-knob");if(knob)knob.style.transform=`translate(calc(-50% + ${move.current.x*34}px),calc(-50% - ${move.current.y*34}px))`;};
  const resetStick=()=>{move.current.x=0;move.current.y=0;const knob=joystick.current?.querySelector(".stick-knob");if(knob)knob.style.transform="translate(-50%,-50%)";};
  return <div className="real-city-host standalone-world" ref={host} aria-label="전 세계 3D 도시 시뮬레이션">
+  <div className="world-attribution">지형: Copernicus DEM GLO-90 · Open-Meteo | 지도: © OpenStreetMap</div>
   <div className="touch-pad" ref={joystick} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setStick(e);}} onPointerMove={e=>{if(e.buttons)setStick(e);}} onPointerUp={resetStick} onPointerCancel={resetStick} onLostPointerCapture={resetStick}><div className="stick-ring"><div className="stick-knob"/></div></div>
   <button className="run-button" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move.current.fast=1;}} onPointerUp={()=>move.current.fast=0} onPointerCancel={()=>move.current.fast=0} onLostPointerCapture={()=>move.current.fast=0}>달리기</button>
  </div>;
