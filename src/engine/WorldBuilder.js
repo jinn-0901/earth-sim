@@ -470,6 +470,7 @@ function addTrees(scene, roads, parks, buildings, mobileQuality = false) {
     });
   });
   addSeasonalTrees(treeGroup, records, mobileQuality ? 100 : 420);
+  addPaperLanterns(treeGroup, records.filter((_,i)=>i%5===0), mobileQuality);
 }
 
 function makeCar(color, variant = 0) {
@@ -749,6 +750,57 @@ function addTransitFeatures(scene,elements,origin,groundHeightAt=()=>0){
   return features.length;
 }
 
+function addKoiToPond(scene, polygon, mobileQuality, seed) {
+  if (polygon.length < 4 || polygonArea(polygon) < 24) return null;
+  const minX=Math.min(...polygon.map(p=>p[0])),maxX=Math.max(...polygon.map(p=>p[0]));
+  const minZ=Math.min(...polygon.map(p=>p[1])),maxZ=Math.max(...polygon.map(p=>p[1]));
+  const center=[polygon.reduce((s,p)=>s+p[0],0)/polygon.length,polygon.reduce((s,p)=>s+p[1],0)/polygon.length];
+  const fishCount=mobileQuality?2:4, group=new THREE.Group();scene.add(group);
+  const bodyGeo=new THREE.SphereGeometry(1,10,8);
+  const white=new THREE.MeshStandardMaterial({color:"#f4eee0",roughness:.32});
+  const orange=new THREE.MeshStandardMaterial({color:"#d66b35",roughness:.38});
+  const black=new THREE.MeshStandardMaterial({color:"#242b2c",roughness:.4});
+  const fish=[];
+  for(let i=0;i<fishCount;i++){
+    const root=new THREE.Group();
+    const body=new THREE.Mesh(bodyGeo,white);body.scale.set(.62,.2,.25);root.add(body);
+    const patch=new THREE.Mesh(bodyGeo,i%3===0?black:orange);patch.scale.set(.25,.205,.252);patch.position.x=.18;root.add(patch);
+    const tail=new THREE.Mesh(new THREE.ConeGeometry(.18,.36,5),white);tail.rotation.z=Math.PI/2;tail.position.x=-.48;root.add(tail);
+    const fin=new THREE.Mesh(new THREE.ConeGeometry(.1,.24,5),orange);fin.rotation.z=-Math.PI/2;fin.position.set(-.12,.12,0);root.add(fin);
+    group.add(root);
+    fish.push({root,phase:i*2.4,radius:.22+((i+seed)%4)*.12,speed:.22+((i+seed)%3)*.08});
+  }
+  return {
+    update(dt,time){
+      fish.forEach(f=>{
+        const a=time*.0002*f.speed+f.phase;
+        let x=center[0]+Math.cos(a)*(maxX-minX)*f.radius;
+        let z=center[1]+Math.sin(a*1.17)*(maxZ-minZ)*f.radius;
+        if(!pointInPolygon([x,z],polygon)){x=center[0]+Math.cos(a)*2;z=center[1]+Math.sin(a)*2;}
+        f.root.position.set(x,.13+Math.sin(time*.002+f.phase)*.035,z);
+        f.root.rotation.y=-Math.atan2(Math.cos(a*1.17),-Math.sin(a));
+      });
+    }
+  };
+}
+function addPaperLanterns(parent, records, mobileQuality) {
+  const count=Math.min(records.length, mobileQuality?5:12);
+  if(!count)return;
+  const wood=new THREE.MeshStandardMaterial({color:"#40352b",roughness:.9});
+  const paper=new THREE.MeshPhysicalMaterial({color:"#f3dfb9",roughness:.82,transmission:.58,thickness:.12,transparent:true,opacity:.88,emissive:"#9a6330",emissiveIntensity:.12,side:THREE.DoubleSide});
+  const glow=new THREE.MeshBasicMaterial({color:"#ffd99b"});
+  for(let i=0;i<count;i++){
+    const p=records[Math.floor(i*records.length/count)];
+    const root=new THREE.Group();root.position.set(p.x,p.y,p.z);
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.045,.065,1.25,6),wood);post.position.y=.62;root.add(post);
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.66,8,1,true),paper);body.position.y=1.52;root.add(body);
+    const top=new THREE.Mesh(new THREE.ConeGeometry(.43,.2,8),wood);top.position.y=1.98;root.add(top);
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.12,6),wood);cap.position.y=2.12;root.add(cap);
+    const inner=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),glow);inner.position.y=1.52;root.add(inner);
+    if(i<(mobileQuality?2:5)){const light=new THREE.PointLight(0xffc77f,.5,7,2);light.position.y=1.5;light.userData.nightOnly=true;light.userData.nightIntensity=1.1;root.add(light);}
+    parent.add(root);
+  }
+}
 export async function buildCity(scene, location, signal, status) {
   const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
@@ -820,9 +872,12 @@ export async function buildCity(scene, location, signal, status) {
   const railSimulation = addRailTransit(scene,data.elements||[],location);
   const simulation = { update(dt,time) { trafficSimulation.update(dt,time); railSimulation.update(dt); } };
   const water = ways.filter(w => w.tags?.natural === "water" || w.tags?.water || w.tags?.waterway);
-  water.slice(0, 100).forEach(w => {
+  const koiSimulations=[];
+  water.slice(0, mobileQuality ? 8 : 24).forEach((w, waterIndex) => {
     const pts = (w.geometry || []).map(p => toLocal(p, location));
     if (pts.length < 3) return;
+    const koi=addKoiToPond(scene,pts,mobileQuality,waterIndex);
+    if(koi)koiSimulations.push(koi);
     const waterMaterial = new THREE.MeshPhysicalMaterial({
       color: "#477f91", roughness: .12, metalness: .08, clearcoat: 1,
       clearcoatRoughness: .08, transmission: mobileQuality ? .12 : .34,
@@ -850,5 +905,7 @@ export async function buildCity(scene, location, signal, status) {
     mesh.rotation.x = -Math.PI / 2; mesh.position.y = .035; scene.add(mesh);
     scene.userData.waterMaterials ||= []; scene.userData.waterMaterials.push(waterMaterial);
   });
+  const baseUpdate=simulation.update;
+  simulation.update=(dt,time)=>{baseUpdate(dt,time);koiSimulations.forEach(k=>k.update(dt,time));};
   return { roads, buildings, simulation, terrainInfo, transitCount, buildingCount: Math.min(buildingData.length, 1000), roadCount: roads.length, parkCount: parks.children.length, ground, parks, architecture };
 }
