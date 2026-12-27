@@ -470,13 +470,12 @@ function addRailTransit(scene, elements, origin, groundHeightAt = () => 0) {
     const bridge = way.tags?.bridge === "yes";
     const railY = points.map(p => groundHeightAt(p[0],p[1]) + (bridge ? 5.2 : .18));
     [ -0.72, 0.72 ].forEach(offset => {
-      const verts = [];
-      points.forEach((p,i) => {
+      const railPoints = points.map((p,i) => {
         const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
         const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
-        verts.push(p[0]-dz/len*offset,railY[i],p[1]+dx/len*offset);
+        return new THREE.Vector3(p[0]-dz/len*offset,railY[i],p[1]+dx/len*offset);
       });
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(verts.map(v=>new THREE.Vector3(...v))),railMaterial);
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(railPoints),railMaterial);
       group.add(line);
     });
     if (index % 2 === 0 && points.length > 8) {
