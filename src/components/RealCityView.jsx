@@ -7,15 +7,11 @@ const ROAD={motorway:[13,"#555a5a"],trunk:[11,"#626563"],primary:[9,"#6d6e68"],s
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const xy=(p,o)=>[(p.lon-o[0])*111320*Math.cos(o[1]*Math.PI/180),-(p.lat-o[1])*111320];
 
-function texture(i){
- const c=document.createElement("canvas");c.width=128;c.height=256;const x=c.getContext("2d");
- x.fillStyle=WALLS[i%WALLS.length];x.fillRect(0,0,128,256);
- const glass=["#54727b","#70858a","#435d67","#8b9a96","#53646b"][i%5];
- for(let y=12;y<250;y+=i%3===0?34:29)for(let a=8;a<122;a+=i%2?27:23){
-  x.fillStyle=glass;x.fillRect(a,y,14,19);x.fillStyle="rgba(255,255,235,.4)";x.fillRect(a+1,y+1,2,16);
-  x.fillStyle="rgba(40,40,35,.28)";x.fillRect(a-1,y+19,16,3);
- }
- const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+function buildingMaterial(i,tags){
+ const palette=["#c9c2b7","#b9b4aa","#d2c8b8","#b8b9b4","#b9aaa0","#c8c1b5","#aeb6b4","#d1c9bb","#b8ada0","#d5d0c6"];
+ const tone=tags["building:colour"]||tags.colour;
+ const color=tone&&/^#[0-9a-f]{3,8}$/i.test(tone)?tone:palette[(i*7+Math.floor(i/3))%palette.length];
+ return new THREE.MeshStandardMaterial({color,roughness:.88,metalness:.025});
 }
 function ribbon(scene,pts,width,y,color){
  if(pts.length<2)return;
@@ -39,16 +35,40 @@ function addRoad(scene,w,o,paths){
  }
  if(!foot)paths.push(pts);
 }
-function addBuilding(scene,w,o,i,mats){
- const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<4||pts.length>50)return;
- const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(...p):shape.moveTo(...p));shape.closePath();
- const tags=w.tags||{},levels=Number(tags["building:levels"]),height=parseFloat(tags.height)||((Number.isFinite(levels)&&levels>0?clamp(levels,1,28):2+i%6)*3.1);
- const g=new THREE.ExtrudeGeometry(shape,{depth:clamp(height,4,90),bevelEnabled:false});g.rotateX(-Math.PI/2);
- const m=mats[i%mats.length].clone(),color=tags["building:colour"]||tags.colour;
- if(color&&/^#[0-9a-f]{3,8}$/i.test(color))m.color.set(color);
- const wall=new THREE.Mesh(g,m);wall.position.y=.06;scene.add(wall);
+function addBuilding(scene,w,o,i){
+ const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<4||pts.length>60)return;
+ const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],p[1]):shape.moveTo(p[0],p[1]));shape.closePath();
+ const tags=w.tags||{},levels=Number(tags["building:levels"]),height=clamp(parseFloat(tags.height)||((Number.isFinite(levels)&&levels>0?clamp(levels,1,30):2+i%5)*3.15),4,95);
+ const wallMat=buildingMaterial(i,tags),g=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
+ g.rotateX(-Math.PI/2);g.computeVertexNormals();const wall=new THREE.Mesh(g,wallMat);wall.position.y=.04;scene.add(wall);
  const roofG=new THREE.ShapeGeometry(shape);roofG.rotateX(-Math.PI/2);
- const roof=new THREE.Mesh(roofG,new THREE.MeshBasicMaterial({color:["#9d9587","#aaa08e","#85877e","#b5a58e"][i%4]}));roof.position.y=height+.06;scene.add(roof);
+ const roof=new THREE.Mesh(roofG,new THREE.MeshStandardMaterial({color:["#827f76","#aaa397","#777b78","#b5aa99","#96958d"][i%5],roughness:.94}));roof.position.y=height+.045;scene.add(roof);
+ const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length,cz=pts.reduce((s,p)=>s+p[1],0)/pts.length;
+ const glassMat=new THREE.MeshStandardMaterial({color:["#526a70","#71858a","#465b62","#89938d","#53636a","#a0aaa5"][(i*3)%6],roughness:.34,metalness:.22});
+ const trimMat=new THREE.MeshStandardMaterial({color:["#e0d8ca","#a9a69e","#c3b9a8"][i%3],roughness:.82});
+ const floors=Math.max(1,Math.min(24,Math.floor(height/3.2)));
+ for(let edge=0;edge<pts.length;edge++){
+  const p=pts[edge],q=pts[(edge+1)%pts.length],dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);if(len<3)continue;
+  const ux=dx/len,uz=dz/len,angle=Math.atan2(-dz,dx),count=Math.max(1,Math.floor(len/3.4));
+  for(let floor=0;floor<floors;floor++){
+   const y=1.05+floor*3.15;
+   for(let win=0;win<count;win++){
+    const along=(win+.5)*len/count,wx=p[0]+ux*along-uz*.085,wz=p[1]+uz*along+ux*.085;
+    const windowMesh=new THREE.Mesh(new THREE.BoxGeometry(Math.min(1.35,len/count*.58),1.35,.075),glassMat);
+    windowMesh.position.set(wx,y,wz);windowMesh.rotation.y=angle;scene.add(windowMesh);
+    if(floor===0&&win===Math.floor(count/2)){
+     const door=new THREE.Mesh(new THREE.BoxGeometry(.95,2.15,.09),new THREE.MeshStandardMaterial({color:"#625d54",roughness:.8}));
+     door.position.set(wx,y-.38,wz);door.rotation.y=angle;scene.add(door);
+    }
+   }
+   if(floor>0&&floor%3===0&&i%4===0){
+    const ledge=new THREE.Mesh(new THREE.BoxGeometry(len/count*.86,.12,.42),trimMat);
+    ledge.position.set(p[0]+ux*(len*.5/count),y-.78,p[1]+uz*(len*.5/count));ledge.rotation.y=angle;scene.add(ledge);
+   }
+  }
+ }
+ const roofBox=new THREE.Mesh(new THREE.BoxGeometry(Math.max(1,Math.min(5,height*.12)),.9,Math.max(1,Math.min(5,height*.12))),new THREE.MeshStandardMaterial({color:"#88877f",roughness:.9}));
+ roofBox.position.set(cx,height+.48,cz);scene.add(roofBox);
 }
 function person(scene,i,player=false){
  const g=new THREE.Group(),skin=new THREE.MeshStandardMaterial({color:["#d2a17f","#b77d5d","#e0b99a","#8b604b"][i%4]}),shirt=new THREE.MeshStandardMaterial({color:player?"#47796e":["#47738a","#a16d53","#b4a06b","#586c59","#82718b","#ded8c8"][i%6]}),pants=new THREE.MeshStandardMaterial({color:["#303c45","#48423b","#35443b","#56515b"][i%4]});
@@ -69,7 +89,7 @@ export default function RealCityView({location,onStatus}){
  useEffect(()=>{
   const el=host.current;if(!el)return;
   let renderer,scene,camera,player,raf,observer,disposed=false,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0;
-  const abort=new AbortController(),origin=[location.lon,location.lat],paths=[],npcs=[];
+  const abort=new AbortController(),origin=[location.lon,location.lat],paths=[],npcs=[];\n  const stopZoom=e=>{if(e.cancelable)e.preventDefault();};\n  const stopPinch=e=>{if(e.cancelable)e.preventDefault();};\n  document.addEventListener("touchmove",stopZoom,{passive:false});\n  document.addEventListener("gesturestart",stopPinch,{passive:false});\n  document.addEventListener("gesturechange",stopPinch,{passive:false});
   try{
    scene=new THREE.Scene();scene.background=new THREE.Color("#b9d0dc");scene.fog=new THREE.Fog("#b9d0dc",220,620);
    camera=new THREE.PerspectiveCamera(66,Math.max(.1,el.clientWidth/el.clientHeight),.1,1000);
@@ -77,14 +97,14 @@ export default function RealCityView({location,onStatus}){
    scene.add(new THREE.HemisphereLight(0xf4f8ff,0x9a8d77,2.1));const sun=new THREE.DirectionalLight(0xfff0d4,2.0);sun.position.set(-80,120,60);scene.add(sun);
    const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshBasicMaterial({color:"#aaa795"}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
    const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);
-   const mats=WALLS.map((c,i)=>new THREE.MeshStandardMaterial({color:c,map:texture(i),roughness:.9}));
+   
    const lat=.0032,lon=.0038/Math.max(.25,Math.cos(origin[1]*Math.PI/180)),bbox=[origin[1]-lat,origin[0]-lon,origin[1]+lat,origin[0]+lon].join(",");
    const query=`[out:json][timeout:25];(way["building"](${bbox});way["highway"](${bbox}););out body geom;`;
    fetch(API,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(query),signal:abort.signal})
     .then(r=>{if(!r.ok)throw Error("도시 데이터 서버 오류");return r.json();})
     .then(data=>{
      if(disposed)return;const ways=data.elements||[],roads=ways.filter(w=>w.tags?.highway),buildings=ways.filter(w=>w.tags?.building);
-     roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths));buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i,mats));
+     roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths));buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i));
      player=person(scene,0,true);
      const nearest=paths.flat().sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1]))[0]||[0,0];player.position.set(nearest[0],0,nearest[1]);
      for(let i=0;i<Math.min(12,paths.length);i++){
@@ -109,7 +129,7 @@ export default function RealCityView({location,onStatus}){
     }else{camera.position.set(0,30,45);camera.lookAt(0,0,0);}
     renderer.render(scene,camera);
    };raf=requestAnimationFrame(tick);
-   return ()=>{disposed=true;abort.abort();cancelAnimationFrame(raf);observer?.disconnect();window.removeEventListener("pointerup",up);window.removeEventListener("keydown",keydown);window.removeEventListener("keyup",keyup);renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointermove",moveCam);scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.map?.dispose();m.dispose();});});renderer.dispose();if(el.contains(renderer.domElement))el.removeChild(renderer.domElement);status.remove();};
+   return ()=>{disposed=true;abort.abort();document.removeEventListener("touchmove",stopZoom);document.removeEventListener("gesturestart",stopPinch);document.removeEventListener("gesturechange",stopPinch);cancelAnimationFrame(raf);observer?.disconnect();window.removeEventListener("pointerup",up);window.removeEventListener("keydown",keydown);window.removeEventListener("keyup",keyup);renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointermove",moveCam);scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.map?.dispose();m.dispose();});});renderer.dispose();if(el.contains(renderer.domElement))el.removeChild(renderer.domElement);status.remove();};
   }catch(e){onStatus("3D 화면 초기화 실패");console.error(e);}
  },[location.lat,location.lon,location.label,onStatus]);
  const setStick=e=>{const r=joystick.current.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,limit=38,len=Math.hypot(dx,dy)||1;move.current.x=clamp(dx/Math.max(len,limit),-1,1);move.current.y=clamp(-dy/Math.max(len,limit),-1,1);};
