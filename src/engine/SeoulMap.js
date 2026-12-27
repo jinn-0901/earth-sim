@@ -148,63 +148,179 @@ function facadeTexture(type, variant) {
   const canvas = document.createElement("canvas");
   canvas.width = 512; canvas.height = 512;
   const g = canvas.getContext("2d");
-  const seed = (n) => { const x = Math.sin(n * 127.1 + variant * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const seed = n => {
+    const x = Math.sin(n * 127.1 + variant * 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const palettes = {
+    apartment: ["#aaa9a2", "#b8b5ad", "#999f9f", "#c0b9ad"],
+    office: ["#40515b", "#4c606b", "#53636a", "#394b56"],
+    brick: ["#914d3d", "#a45a45", "#7d4237", "#99513e"],
+    lowrise: ["#c2bdb1", "#aaa99f", "#d0c8b9", "#b4b6b2"],
+    shop: ["#b8b1a3", "#c8bda9", "#a7a49a", "#b7a994"]
+  };
+  const family = type === 1 ? "office" : type === 2 ? "brick" : type === 3 ? "lowrise" : type === 0 ? "apartment" : "shop";
+  const palette = palettes[family];
+  const base = palette[variant % palette.length];
+  g.fillStyle = base;
+  g.fillRect(0, 0, 512, 512);
 
-  if (type === 2) {
-    g.fillStyle = ["#914d3d", "#a45a45", "#7d4237", "#99513e"][variant % 4];
-    g.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 25) {
-      g.fillStyle = "#d0a18b"; g.fillRect(0, y, 512, 2);
-      const shift = (Math.floor(y / 25) % 2) * 30;
-      for (let x = -30 + shift; x < 512; x += 60) {
-        g.fillStyle = "#d0a18b"; g.fillRect(x, y, 2, 25);
-        g.fillStyle = seed(x + y) > .5 ? "#ffffff0b" : "#0000000b";
-        g.fillRect(x + 3, y + 3, 54, 18);
+  // Subtle material grain and broad lighting variation keep repeated facades from looking flat.
+  const shade = g.createLinearGradient(0, 0, 512, 512);
+  shade.addColorStop(0, "#ffffff18");
+  shade.addColorStop(.48, "#ffffff00");
+  shade.addColorStop(1, "#00000020");
+  g.fillStyle = shade;
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 180; i++) {
+    const x = seed(i + 11) * 512, y = seed(i + 97) * 512;
+    g.fillStyle = seed(i + 211) > .5 ? "#ffffff08" : "#00000008";
+    g.fillRect(x, y, 1 + seed(i + 311) * 3, 1 + seed(i + 411) * 3);
+  }
+
+  if (family === "brick") {
+    for (let y = 0; y < 512; y += 22) {
+      const shift = Math.floor(y / 22) % 2 ? 28 : 0;
+      for (let x = -28 + shift; x < 512; x += 56) {
+        g.strokeStyle = "#e0aa8f55";
+        g.lineWidth = 1.5;
+        g.strokeRect(x, y, 56, 22);
       }
     }
-    const cols = variant % 3 === 0 ? 4 : 5;
-    for (let row = 0; row < 4; row++) for (let col = 0; col < cols; col++) {
-      const x = 20 + col * (472 / cols), y = 26 + row * 120;
-      const w = cols === 4 ? 76 : 58, h = 66;
-      g.fillStyle = "#332f2b"; g.fillRect(x - 5, y - 5, w + 10, h + 10);
-      g.fillStyle = "#283b49"; g.fillRect(x, y, w, h);
-      g.fillStyle = "#b4a28d"; g.fillRect(x + w / 2 - 2, y, 4, h);
-      g.fillRect(x, y + h / 2 - 2, w, 4);
-    }
-  } else if (type === 1 || type === 0) {
-    g.fillStyle = type === 1 ? "#536575" : "#777c7c"; g.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 82) for (let x = 0; x < 512; x += 64) {
-      const shade = Math.floor(28 + seed(x + y) * 55);
-      g.fillStyle = `rgb(${shade},${shade + 12},${shade + 22})`; g.fillRect(x + 3, y + 3, 58, 76);
-      g.fillStyle = "#202d38"; g.fillRect(x + 3, y + 3, 58, 3);
-      g.fillStyle = "#b8c5c9"; g.fillRect(x + 31, y + 3, 2, 76);
-    }
-  } else if (type === 3) {
-    g.fillStyle = ["#aaa9a0", "#b9b4a9", "#999f9e"][variant % 3]; g.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 96) for (let x = 0; x < 512; x += 86) {
-      g.fillStyle = "#d1d0c7"; g.fillRect(x + 4, y + 4, 78, 88);
-      g.fillStyle = "#314453"; g.fillRect(x + 11, y + 12, 64, 67);
-      g.fillStyle = "#9eaaa9"; g.fillRect(x + 40, y + 12, 3, 67);
-      g.fillRect(x + 11, y + 43, 64, 3);
-    }
   } else {
-    g.fillStyle = "#c3bcae"; g.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 112) {
-      g.fillStyle = "#918b80"; g.fillRect(0, y, 512, 4);
-      for (let x = 20; x < 512; x += 100) {
-        g.fillStyle = "#394956"; g.fillRect(x, y + 18, 70, 76);
-        g.fillStyle = "#d5cdbf"; g.fillRect(x + 33, y + 18, 4, 76);
+    // Floor slabs and narrow vertical joints.
+    const floorHeight = family === "lowrise" ? 104 : family === "office" ? 86 : 102;
+    for (let y = 0; y <= 512; y += floorHeight) {
+      g.fillStyle = family === "office" ? "#202e36" : "#77766f55";
+      g.fillRect(0, y, 512, family === "office" ? 5 : 4);
+      g.fillStyle = "#ffffff20";
+      g.fillRect(0, y + 4, 512, 2);
+    }
+  }
+
+  const cols = family === "office" ? 5 : family === "brick" ? 5 : family === "lowrise" ? 4 : 5;
+  const rows = family === "office" ? 6 : family === "lowrise" ? 4 : 5;
+  const cellW = 512 / cols, cellH = 512 / rows;
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const jitter = (seed(row * 19 + col * 7) - .5) * 5;
+      const x = col * cellW + cellW * .17;
+      const y = row * cellH + cellH * .15 + jitter;
+      const w = cellW * .66;
+      const h = cellH * (family === "office" ? .76 : .62);
+
+      if (family === "office") {
+        // Curtain-wall glazing with dark mullions and reflected sky.
+        g.fillStyle = "#202d35";
+        g.fillRect(x - 4, y - 4, w + 8, h + 8);
+        const glass = g.createLinearGradient(x, y, x + w, y + h);
+        glass.addColorStop(0, "#9eb4bb");
+        glass.addColorStop(.32, "#536d79");
+        glass.addColorStop(.7, "#344d5b");
+        glass.addColorStop(1, "#a5b6b8");
+        g.fillStyle = glass;
+        g.fillRect(x, y, w, h);
+        g.fillStyle = "#dce5e555";
+        g.fillRect(x + 4, y + 4, w * .13, h - 8);
+        g.fillStyle = "#263b46";
+        g.fillRect(x + w * .48, y, 3, h);
+        g.fillRect(x, y + h * .52, w, 3);
+        g.fillStyle = "#d5e0e055";
+        g.fillRect(x + 5, y + h - 7, w - 10, 2);
+      } else {
+        const frame = family === "brick" ? "#4b3932" : family === "lowrise" ? "#e5e0d5" : "#555e60";
+        const glassBase = ["#263d4a", "#405866", "#657b83", "#314956"][Math.floor(seed(row * 31 + col * 13) * 4)];
+        const frameWidth = family === "brick" ? 5 : 4;
+        g.fillStyle = frame;
+        g.fillRect(x - frameWidth, y - frameWidth, w + frameWidth * 2, h + frameWidth * 2);
+        g.fillStyle = glassBase;
+        g.fillRect(x, y, w, h);
+        const reflection = g.createLinearGradient(x, y, x + w, y + h);
+        reflection.addColorStop(0, "#d9e7e855");
+        reflection.addColorStop(.35, "#ffffff08");
+        reflection.addColorStop(1, "#101d2855");
+        g.fillStyle = reflection;
+        g.fillRect(x + 2, y + 2, w - 4, h - 4);
+        g.fillStyle = family === "brick" ? "#c5a38e" : "#aeb8b6";
+        g.fillRect(x + w * .48, y, 3, h);
+        g.fillRect(x, y + h * .52, w, 3);
+
+        if (family === "apartment" || family === "lowrise") {
+          // Thin sill and balcony slab add depth cues without extra 3D draw calls.
+          g.fillStyle = "#e1ded5";
+          g.fillRect(x - 5, y + h + 3, w + 10, 5);
+          if (family === "apartment" && (row + col + variant) % 3 === 0) {
+            g.fillStyle = "#59676a";
+            g.fillRect(x - 5, y + h + 8, w + 10, 3);
+            g.fillStyle = "#c2c8c5";
+            g.fillRect(x - 4, y + h + 7, 2, 12);
+            g.fillRect(x + w + 2, y + h + 7, 2, 12);
+          }
+        }
       }
     }
   }
+
+  // Type-specific details around the ground floor.
+  if (family === "shop") {
+    g.fillStyle = "#343d40";
+    g.fillRect(0, 420, 512, 92);
+    for (let x = 18; x < 512; x += 105) {
+      g.fillStyle = "#263e49";
+      g.fillRect(x, 430, 88, 65);
+      g.fillStyle = "#d5d0c4";
+      g.fillRect(x + 4, 434, 3, 57);
+    }
+    g.fillStyle = "#e6e0d2";
+    g.fillRect(0, 414, 512, 7);
+  } else if (family === "brick") {
+    g.fillStyle = "#5c3029";
+    g.fillRect(0, 480, 512, 32);
+  }
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   textureCache.set(key, texture);
   return texture;
 }
 
+function addRoofDetails(points, top, parent, type) {
+  if (points.length < 3) return;
+  const outline = new THREE.BufferGeometry();
+  const outlinePositions = [];
+  points.forEach(p => outlinePositions.push(p[0], top + .08, p[1]));
+  outline.setAttribute("position", new THREE.Float32BufferAttribute(outlinePositions, 3));
+  const trim = new THREE.LineLoop(outline, new THREE.LineBasicMaterial({
+    color: type === 2 ? "#403a35" : "#4b5354",
+    transparent: true, opacity: .72
+  }));
+  parent.add(trim);
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  let cx = 0, cz = 0;
+  points.forEach(p => {
+    minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+    minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]);
+    cx += p[0]; cz += p[1];
+  });
+  cx /= points.length; cz /= points.length;
+  const width = maxX - minX, depth = maxZ - minZ;
+  if (Math.min(width, depth) < 7 || width * depth < 85) return;
+
+  const equipmentMaterial = new THREE.MeshStandardMaterial({ color: "#777f80", roughness: .86, metalness: .12 });
+  const equipmentDark = new THREE.MeshStandardMaterial({ color: "#41494b", roughness: .8, metalness: .2 });
+  const unitW = Math.min(2.8, width * .2), unitD = Math.min(2.2, depth * .2);
+  const unit = new THREE.Mesh(new THREE.BoxGeometry(unitW, .9, unitD), equipmentMaterial);
+  unit.position.set(cx, top + .53, cz);
+  unit.castShadow = true; unit.receiveShadow = true;
+  parent.add(unit);
+  const vent = new THREE.Mesh(new THREE.BoxGeometry(unitW * .78, .18, .08), equipmentDark);
+  vent.position.set(cx, top + .62, cz + unitD / 2 + .045);
+  parent.add(vent);
+}
 function createBuilding(tile, building, originEast, originNorth, groundOffset, parent, footprints) {
   const ring = building.rings[0];
   if (!ring || ring.length < 3 || ring.length > 1000) return;
@@ -259,6 +375,7 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
     fallback.rotateX(-Math.PI / 2);
     fallback.translate(0, top + .025, 0);
     parent.add(new THREE.Mesh(fallback, new THREE.MeshStandardMaterial({ color: building.type === 2 ? "#5b5148" : "#777b7b", roughness: .95, side: THREE.DoubleSide })));
+    addRoofDetails(points, top, parent, building.type);
     return;
   }
   roofGeometry.computeVertexNormals();
@@ -266,6 +383,7 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
     color: building.type === 2 ? "#554c43" : building.type === 1 ? "#46545d" : "#777b7b",
     roughness: .92, side: THREE.DoubleSide
   })));
+  addRoofDetails(points, top, parent, building.type);
 }
 
 function daelimWarehouseTexture() {
