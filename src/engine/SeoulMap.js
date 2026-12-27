@@ -90,14 +90,13 @@ function worldPoint(tile, x, z, originEast, originNorth) {
   return [tile.ix * 500 + x - originEast, -(tile.iz * 500 + z - originNorth)];
 }
 
-function groundHeightAtOrigin(chunks, originEast, originNorth) {
+function groundHeightAtOrigin(chunks) {
   let bestDistance = Infinity, bestHeight = 0;
   for (const tile of chunks) for (const layer of tile.layers) {
     const p = layer.positions;
     for (let i = 0; i < p.length; i += 3) {
       const east = tile.ix * 500 + p[i], north = tile.iz * 500 + p[i + 2];
-      const dx = east - originEast, dz = north - originNorth;
-      const d = dx * dx + dz * dz;
+      const d = east * east + north * north;
       if (d < bestDistance) { bestDistance = d; bestHeight = p[i + 1]; }
     }
   }
@@ -243,6 +242,118 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
   })));
 }
 
+function daelimWarehouseTexture() {
+  if (textureCache.has("daelim-warehouse")) return textureCache.get("daelim-warehouse");
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024; canvas.height = 512;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#934b3b"; g.fillRect(0, 0, 1024, 512);
+  for (let y = 0; y < 512; y += 24) {
+    g.fillStyle = "#d0a18b"; g.fillRect(0, y, 1024, 2);
+    const shift = (Math.floor(y / 24) % 2) * 32;
+    for (let x = -32 + shift; x < 1024; x += 64) {
+      g.fillStyle = "#d0a18b"; g.fillRect(x, y, 2, 24);
+      g.fillStyle = (Math.floor(x / 64 + y / 24) % 3 === 0) ? "#0000000d" : "#ffffff08";
+      g.fillRect(x + 3, y + 3, 58, 18);
+    }
+  }
+  // Large factory-style steel windows and glazed loading bays, based on Seongsu warehouse references.
+  for (let row = 0; row < 2; row++) for (let col = 0; col < 4; col++) {
+    const x = 42 + col * 238, y = 44 + row * 188, w = 190, h = 132;
+    g.fillStyle = "#262c2c"; g.fillRect(x - 9, y - 9, w + 18, h + 18);
+    g.fillStyle = "#71828a"; g.fillRect(x, y, w, h);
+    g.fillStyle = "#293b46"; g.fillRect(x + 5, y + 5, w - 10, h - 10);
+    g.fillStyle = "#a9b3b3";
+    for (let k = 1; k < 5; k++) g.fillRect(x + k * w / 5 - 2, y, 4, h);
+    for (let k = 1; k < 3; k++) g.fillRect(x, y + k * h / 3 - 2, w, 4);
+    g.fillStyle = "#ffffff20"; g.fillRect(x + 8, y + 8, 20, h - 16);
+  }
+  g.fillStyle = "#242a2b"; g.fillRect(820, 28, 150, 320);
+  g.fillStyle = "#f2e8d5"; g.font = "bold 58px sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText("대림", 895, 125); g.fillText("창고", 895, 205);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  textureCache.set("daelim-warehouse", texture);
+  return texture;
+}
+
+function pointInRing(point, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > point[1]) !== (b[1] > point[1]) &&
+      point[0] < (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+
+function createDaelimWarehouse(tile, building, originEast, originNorth, groundOffset, parent, footprints) {
+  const ring = building.rings[0];
+  const points = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
+  if (points.length < 4) return false;
+  footprints.push(points);
+  const bottom = Math.min(building.bottomY, building.baseY) - groundOffset;
+  const top = building.baseY + Math.max(6.5, Math.min(10, building.height || 8)) - groundOffset;
+  const positions = [], uvs = [], indices = [];
+  let run = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = positions.length / 3;
+    positions.push(a[0], bottom, a[1], b[0], bottom, b[1], b[0], top, b[1], a[0], top, a[1]);
+    uvs.push(run / 16, 0, (run + length) / 16, 0, (run + length) / 16, (top - bottom) / 8, run / 16, (top - bottom) / 8);
+    indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    run += length;
+  }
+  const wallGeometry = new THREE.BufferGeometry();
+  wallGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  wallGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  wallGeometry.setIndex(indices); wallGeometry.computeVertexNormals();
+  const walls = new THREE.Mesh(wallGeometry, new THREE.MeshStandardMaterial({
+    map: daelimWarehouseTexture(), roughness: .9, side: THREE.DoubleSide
+  }));
+  walls.castShadow = true; walls.receiveShadow = true; parent.add(walls);
+
+  // Build a real gabled warehouse roof from the measured building footprint.
+  let axis = [1, 0], longest = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+    if (len > longest) { longest = len; axis = [dx / len, dz / len]; }
+  }
+  const side = [-axis[1], axis[0]];
+  const projected = points.map(p => [p[0] * axis[0] + p[1] * axis[1], p[0] * side[0] + p[1] * side[1]]);
+  const minU = Math.min(...projected.map(p => p[0])) - .45, maxU = Math.max(...projected.map(p => p[0])) + .45;
+  const minV = Math.min(...projected.map(p => p[1])) - .45, maxV = Math.max(...projected.map(p => p[1])) + .45;
+  const midV = (minV + maxV) / 2, rise = Math.max(1.1, Math.min(2.8, (maxV - minV) * .13));
+  const center = [points.reduce((sum,p)=>sum+p[0],0)/points.length, points.reduce((sum,p)=>sum+p[1],0)/points.length];
+  const at = (u,v,y) => {
+    const cu = center[0]*axis[0] + center[1]*axis[1];
+    const cv = center[0]*side[0] + center[1]*side[1];
+    const du = u-cu, dv = v-cv;
+    return [center[0] + axis[0]*du + side[0]*dv, y, center[1] + axis[1]*du + side[1]*dv];
+  };
+  const roofVerts = [
+    ...at(minU,minV,top), ...at(maxU,minV,top), ...at(maxU,midV,top+rise), ...at(minU,midV,top+rise),
+    ...at(minU,midV,top+rise), ...at(maxU,midV,top+rise), ...at(maxU,maxV,top), ...at(minU,maxV,top)
+  ];
+  const roofGeometry = new THREE.BufferGeometry();
+  roofGeometry.setAttribute("position", new THREE.Float32BufferAttribute(roofVerts,3));
+  roofGeometry.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]); roofGeometry.computeVertexNormals();
+  const roof = new THREE.Mesh(roofGeometry, new THREE.MeshStandardMaterial({
+    color: "#454a4b", roughness: .72, metalness: .18, side: THREE.DoubleSide
+  }));
+  roof.castShadow = true; parent.add(roof);
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(maxU-minU+.3,.12,.16), new THREE.MeshStandardMaterial({color:"#303638",metalness:.35,roughness:.65}));
+  ridge.position.set(...at((minU+maxU)/2,midV,top+rise+.02));
+  ridge.rotation.y = -Math.atan2(axis[1],axis[0]);
+  parent.add(ridge);
+  return true;
+}
+
 function createProps(tile, props, originEast, originNorth, groundOffset, parent) {
   const mats = {
     trunk: new THREE.MeshStandardMaterial({ color: "#57402d", roughness: 1 }),
@@ -310,7 +421,7 @@ export async function loadSeoulMap(scene, location, signal, status) {
   const chunks = settled.filter(r => r.status === "fulfilled" && r.value).map(r => r.value);
   if (!chunks.length) return null;
 
-  const groundOffset = groundHeightAtOrigin(chunks, east, north);
+  const groundOffset = groundHeightAtOrigin(chunks);
   const ground = new THREE.Group(), parks = new THREE.Group(), architecture = new THREE.Group();
   scene.add(ground, parks, architecture);
 
@@ -343,7 +454,25 @@ export async function loadSeoulMap(scene, location, signal, status) {
     };
     return center(a) - center(b);
   });
-  for (const item of allBuildings.slice(0, 2400)) createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints);
+  const daelimEast = (127.05613015244 - 126.978) * 88237.4;
+  const daelimNorth = (37.541581348805 - 37.5665) * 110574;
+  let daelimTarget = null, daelimDistance = Infinity;
+  if (Math.hypot(east - daelimEast, north - daelimNorth) < 700) {
+    for (const item of allBuildings) {
+      const ring = item.building.rings[0];
+      const poly = ring.map(([x,z]) => [item.tile.ix*500+x-daelimEast, -(item.tile.iz*500+z-daelimNorth)]);
+      if (pointInRing([0,0], poly)) { daelimTarget = item; daelimDistance = 0; break; }
+      const cx = poly.reduce((sum,p)=>sum+p[0],0)/poly.length;
+      const cz = poly.reduce((sum,p)=>sum+p[1],0)/poly.length;
+      const d = Math.hypot(cx,cz);
+      if (d < daelimDistance) { daelimDistance = d; daelimTarget = item; }
+    }
+    if (daelimDistance > 65) daelimTarget = null;
+  }
+  for (const item of allBuildings.slice(0, 2400)) {
+    if (item === daelimTarget) createDaelimWarehouse(item.tile, item.building, east, north, groundOffset, architecture, footprints);
+    else createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints);
+  }
   let propCount = 0;
   for (const tile of chunks) {
     if (propCount >= 3200) break;
