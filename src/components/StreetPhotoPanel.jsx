@@ -1,15 +1,15 @@
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useState} from "react";
 
 const API="https://api.openstreetcam.org/1.0/list/nearby-photos/";
-function photoUrl(p){
- const value=p.fileurlProc||p.fileurl||p.fileUrl||p.filepath||p.path||p.fileurlTh||p.fileurlLTh;
+function photoUrl(p,thumbnail=false){
+ const value=thumbnail?(p.fileurlTh||p.fileurlLTh||p.fileurlProc||p.fileurl||p.fileUrl||p.filepath||p.path):(p.fileurlProc||p.fileurl||p.fileUrl||p.filepath||p.path||p.fileurlTh||p.fileurlLTh);
  if(!value)return "";
  if(/^https?:\\/\\//i.test(value))return value;
  return "https://api.openstreetcam.org/"+String(value).replace(/^\\//,"");
 }
 function extractPhotos(json){
  const rows=json?.result?.data||json?.data||json?.result||[];
- return (Array.isArray(rows)?rows:[]).map((p)=>({...p,image:photoUrl(p)})).filter(p=>p.image&&p.status!=="deleted"&&p.visibility!=="private");
+ return (Array.isArray(rows)?rows:[]).map((p)=>({...p,image:photoUrl(p),thumbnail:photoUrl(p,true)})).filter(p=>p.image&&p.status!=="deleted"&&p.visibility!=="private");
 }
 export default function StreetPhotoPanel({location,onClose}){
  const [photos,setPhotos]=useState([]),[selected,setSelected]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
@@ -35,7 +35,7 @@ export default function StreetPhotoPanel({location,onClose}){
  const date=current?.shotDate||current?.dateAdded||current?.dateProcessed||"촬영일 정보 없음";
  const heading=Number(current?.heading);
  const headingText=Number.isFinite(heading)?Math.round(heading)+"° 방향":"방향 정보 없음";
- const title=useMemo(()=>location.label||"선택한 장소",[location.label]);
+ const title=location.label||"선택한 장소";
  return <div className="street-photo-backdrop" role="presentation" onPointerDown={e=>{if(e.target===e.currentTarget)onClose();}}>
   <section className="street-photo-panel" role="dialog" aria-modal="true" aria-label="실제 거리 사진">
    <header className="street-photo-head"><div><b>실제 거리 사진</b><small>{title} 주변 · KartaView 공개 촬영 자료</small></div><button onClick={onClose} aria-label="닫기">×</button></header>
@@ -46,8 +46,8 @@ export default function StreetPhotoPanel({location,onClose}){
      <button className="street-photo-next" disabled={selected===photos.length-1} onClick={()=>setSelected(v=>Math.min(photos.length-1,v+1))}>›</button>
     </div>
     <div className="street-photo-meta"><span>{selected+1} / {photos.length}</span><span>{date}</span><span>{headingText}</span></div>
-    <div className="street-photo-strip">{photos.map((p,i)=><button key={p.id||p.filepath||i} className={i===selected?"active":""} onClick={()=>setSelected(i)}><img src={p.fileurlTh||p.fileurlLTh||p.image} alt={"거리 사진 "+(i+1)}/></button>)}</div>
-    <footer className="street-photo-credit">사진 제공: KartaView 커뮤니티 · CC BY-SA. 촬영자와 원본 위치 정보는 사진 제공 데이터에 따름. <a href="https://kartaview.org/" target="_blank" rel="noreferrer">KartaView</a></footer>
+    <div className="street-photo-strip">{photos.map((p,i)=><button key={p.id||p.filepath||i} className={i===selected?"active":""} onClick={()=>setSelected(i)}><img src={p.thumbnail} alt={"거리 사진 "+(i+1)}/></button>)}</div>
+    <footer className="street-photo-credit">사진 제공: KartaView 커뮤니티 · CC BY-SA 4.0. 촬영자: {current.username||current.userName||current.user?.username||"커뮤니티 기여자"} · 촬영 시각: {date}. <a href="https://kartaview.org/" target="_blank" rel="noreferrer">KartaView</a></footer>
    </>}
   </section>
  </div>;
