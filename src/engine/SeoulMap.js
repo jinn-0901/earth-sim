@@ -11,6 +11,22 @@ const LAYER_COLORS = [
 ];
 const textureCache = new Map();
 const materialCache = new Map();
+const roofTextureCache = new Map();
+function roofTexture(kind, variant = 0) {
+  const key=kind+":"+variant;
+  if(roofTextureCache.has(key))return roofTextureCache.get(key);
+  const canvas=document.createElement("canvas");canvas.width=canvas.height=256;
+  const g=canvas.getContext("2d");
+  if(kind==="tile"){
+    g.fillStyle="#8c5140";g.fillRect(0,0,256,256);
+    for(let y=0;y<256;y+=18){const shift=(Math.floor(y/18)%2)*16;for(let x=-16+shift;x<256;x+=32){g.fillStyle="#d09a78";g.fillRect(x+1,y+1,29,2);g.fillStyle="#4b302b";g.fillRect(x,y+3,2,15);g.fillStyle="#ffffff20";g.fillRect(x+3,y+4,23,2);}}
+  }else{
+    g.fillStyle=kind==="wood"?"#765b43":"#77766f";g.fillRect(0,0,256,256);
+    for(let y=0;y<256;y+=32)for(let x=0;x<256;x+=32){const n=((x*17+y*31+variant*19)%97)/97;g.fillStyle=n>.5?"#ffffff15":"#00000017";g.fillRect(x+1,y+1,30,30);g.strokeStyle="#45454155";g.strokeRect(x,y,32,32);}
+  }
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(2,2);tex.anisotropy=4;roofTextureCache.set(key,tex);return tex;
+}
+
 
 function reader(buffer) {
   const view = new DataView(buffer);
@@ -138,8 +154,8 @@ function createGroundSampler(chunks, east, north, groundOffset) {
 
 function makeWaterMaterial(baseColor = "#47758a") {
   const material = new THREE.MeshPhysicalMaterial({
-    color: baseColor, roughness: .2, metalness: .12, clearcoat: .9,
-    clearcoatRoughness: .16, side: THREE.DoubleSide
+    color:baseColor,roughness:.13,metalness:.08,clearcoat:1,clearcoatRoughness:.08,
+    transmission:.22,thickness:.75,ior:1.333,side:THREE.DoubleSide
   });
   material.userData.animatedWater = true;
   material.onBeforeCompile = shader => {
@@ -155,7 +171,8 @@ function makeWaterMaterial(baseColor = "#47758a") {
     shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `
       #include <color_fragment>
       float ripple = sin(vViewPosition.x * 0.12 + uTime * 1.4) * cos(vViewPosition.y * 0.16 - uTime);
-      diffuseColor.rgb *= 0.96 + ripple * 0.035;
+      float caustic = sin(vViewPosition.x * .21 + uTime * 1.7) * sin(vViewPosition.y * .18 - uTime * 1.25);
+      diffuseColor.rgb *= 0.95 + ripple * 0.035 + abs(caustic) * .035;
     `);
     material.userData.waterShader = shader;
   };
@@ -534,11 +551,20 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
     return;
   }
   roofGeometry.computeVertexNormals();
+  const roofKind=building.type===2?"tile":building.type===3?"wood":"stone";
   parent.add(new THREE.Mesh(roofGeometry, new THREE.MeshStandardMaterial({
-    color: building.type === 2 ? "#554c43" : building.type === 1 ? "#46545d" : "#777b7b",
-    roughness: .92, side: THREE.DoubleSide
+    map:roofTexture(roofKind,building.variant),
+    color:building.type===1?"#87959b":"#ffffff",
+    roughness:.9,bumpMap:roofTexture(roofKind,building.variant),bumpScale:.035,
+    side:THREE.DoubleSide
   })));
   addRoofDetails(points, top, parent, building.type);
+  if(detailed){
+    const center=points.reduce((sum,p)=>[sum[0]+p[0]/points.length,sum[1]+p[1]/points.length],[0,0]);
+    const ao=new THREE.Mesh(new THREE.CircleGeometry(Math.min(5,Math.max(2,Math.sqrt(points.length)*.8)),16),
+      new THREE.MeshBasicMaterial({color:"#171a1a",transparent:true,opacity:.12,depthWrite:false}));
+    ao.rotation.x=-Math.PI/2;ao.position.set(center[0],bottom+.025,center[1]);parent.add(ao);
+  }
 }
 
 function daelimWarehouseTexture() {
