@@ -37,37 +37,44 @@ function addRoad(scene,w,o,paths){
 function addBuilding(scene,w,o,i){
  let pts=(w.geometry||[]).map(p=>xy(p,o));
  if(pts.length>1&&Math.hypot(pts[0][0]-pts[pts.length-1][0],pts[0][1]-pts[pts.length-1][1])<.2)pts=pts.slice(0,-1);
- if(pts.length<4||pts.length>50)return;
+ if(pts.length<4||pts.length>60)return;
  const area=pts.reduce((s,p,j)=>{const q=pts[(j+1)%pts.length];return s+p[0]*q[1]-q[0]*p[1];},0)/2;
  if(!Number.isFinite(area)||Math.abs(area)<12||Math.abs(area)>30000)return;
- const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],p[1]):shape.moveTo(p[0],p[1]));shape.closePath();
  const tags=w.tags||{},levels=Number(tags["building:levels"]),tagHeight=parseFloat(tags.height);
- const height=clamp(Number.isFinite(tagHeight)&&tagHeight>3?tagHeight:(Number.isFinite(levels)&&levels>0?clamp(levels,1,18)*3.1:(2+(i%3))*3.05),5,62);
+ const height=clamp(Number.isFinite(tagHeight)&&tagHeight>3?tagHeight:(Number.isFinite(levels)&&levels>0?clamp(levels,1,30)*3.05:(2+(i%4))*3.05),4,90);
+ const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],p[1]):shape.moveTo(p[0],p[1]));shape.closePath();
  const wallGeo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
  wallGeo.rotateX(-Math.PI/2);wallGeo.computeVertexNormals();
- const wall=new THREE.Mesh(wallGeo,buildingMaterial(i,tags));wall.position.y=.03;scene.add(wall);
+ const wall=new THREE.Mesh(wallGeo,buildingMaterial(i,tags));wall.position.y=.025;scene.add(wall);
+ const roofColor=tags["roof:colour"]||tags["building:colour"]||["#77766e","#8b8175","#696e6b","#9a9284"][(i*3)%4];
  const roofGeo=new THREE.ShapeGeometry(shape);roofGeo.rotateX(-Math.PI/2);
- const roof=new THREE.Mesh(roofGeo,new THREE.MeshStandardMaterial({color:"#aaa69d",roughness:.96,side:THREE.DoubleSide}));
- roof.position.y=height+.04;scene.add(roof);
-
- const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length,cz=pts.reduce((s,p)=>s+p[1],0)/pts.length;
- const glass=new THREE.MeshStandardMaterial({color:["#60777b","#788b8d","#52656a","#929b96","#566c72","#a5aaa2"][(i*3)%6],roughness:.48,metalness:.08,side:THREE.DoubleSide});
- const floors=Math.max(1,Math.min(18,Math.floor((height-.8)/3.15)));
+ const roof=new THREE.Mesh(roofGeo,new THREE.MeshStandardMaterial({color:roofColor,roughness:.96,side:THREE.DoubleSide}));
+ roof.position.y=height+.035;scene.add(roof);
+ const center=pts.reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);
+ const glassColors=["#344f59","#536b70","#728286","#425c66","#899797"];
+ const glass=new THREE.MeshStandardMaterial({color:glassColors[(i*7)%glassColors.length],roughness:.24,metalness:.18,side:THREE.DoubleSide});
+ const frame=new THREE.MeshStandardMaterial({color:tags["building:material"]==="brick"?"#8d8174":"#d0c9bd",roughness:.8});
+ const floors=Math.max(1,Math.min(28,Math.floor((height-.5)/3.05)));
  for(let edge=0;edge<pts.length;edge++){
   const p=pts[edge],q=pts[(edge+1)%pts.length],dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);
-  if(len<4)continue;
-  let nx=-dz/len,nz=dx/len;
-  const mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;
-  if(nx*(cx-mx)+nz*(cz-mz)>0){nx=-nx;nz=-nz;}
-  const angle=Math.atan2(-nz,nx),count=Math.min(12,Math.max(1,Math.floor(len/3.8)));
+  if(len<5)continue;
+  let nx=-dz/len,nz=dx/len;const mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;
+  if(nx*(center[0]-mx)+nz*(center[1]-mz)>0){nx=-nx;nz=-nz;}
+  const angle=Math.atan2(nx,nz),count=Math.min(10,Math.max(1,Math.floor(len/4.2)));
   for(let floor=0;floor<floors;floor++){
-   const yy=1.05+floor*3.15;
+   const y=.75+floor*3.05,windowH=floor===0?1.75:1.35;
    for(let win=0;win<count;win++){
-    const t=(win+.5)/count,wx=p[0]+dx*t+nx*.065,wz=p[1]+dz*t+nz*.065;
-    const pane=new THREE.Mesh(new THREE.BoxGeometry(Math.min(1.55,len/count*.62),1.35,.09),glass);
-    pane.position.set(wx,yy,wz);pane.rotation.y=angle;scene.add(pane);
+    const t=(win+.5)/count,x=p[0]+dx*t+nx*.045,z=p[1]+dz*t+nz*.045;
+    const ww=Math.min(1.75,len/count*.56),pane=new THREE.Mesh(new THREE.PlaneGeometry(ww,windowH),glass);
+    pane.position.set(x,y+(floor===0?.15:.25),z);pane.rotation.y=angle;scene.add(pane);
+    const sill=new THREE.Mesh(new THREE.BoxGeometry(ww+.12,.075,.075),frame);
+    sill.position.set(x,y-windowH/2-.04,z);sill.rotation.y=angle;scene.add(sill);
    }
   }
+ }
+ if(tags["building:part"]||tags.shop||tags.amenity){
+  const entry=new THREE.Mesh(new THREE.PlaneGeometry(1.15,2.2),new THREE.MeshStandardMaterial({color:"#344a4d",roughness:.25,metalness:.1,side:THREE.DoubleSide}));
+  entry.position.set(center[0],1.1,center[1]);scene.add(entry);
  }
 }
 function person(scene,i,player=false){
