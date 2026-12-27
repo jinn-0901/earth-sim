@@ -7,9 +7,9 @@ import { applyRealWorld } from "../engine/RealWorld";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function makeAvatar(scene) {
   const root = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: "#d4ad8c", roughness: .8 });
-  const shirt = new THREE.MeshStandardMaterial({ color: "#344d58", roughness: .9 });
-  const pants = new THREE.MeshStandardMaterial({ color: "#30383d", roughness: .95 });
+  const skin = new THREE.MeshStandardMaterial({ color: "#e0bd9d", roughness: .82 });
+  const shirt = new THREE.MeshStandardMaterial({ color: "#718b91", roughness: .92 });
+  const pants = new THREE.MeshStandardMaterial({ color: "#59666b", roughness: .95 });
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; root.add(m); return m; };
   add(new THREE.CapsuleGeometry(.28,.7,5,8), shirt, 0,1.08,0);
   add(new THREE.SphereGeometry(.22,12,10), skin, 0,1.72,0);
@@ -18,7 +18,7 @@ function makeAvatar(scene) {
   const arms=[add(new THREE.CapsuleGeometry(.085,.48,4,7),shirt,-.34,1.1,0),add(new THREE.CapsuleGeometry(.085,.48,4,7),shirt,.34,1.1,0)];
   legs.forEach((m,i)=>m.position.x=i? .13:-.13);
   arms.forEach((m,i)=>m.rotation.z=i?-.15:.15);
-  scene.add(root); root.userData={legs,arms}; return root;
+  const fill = new THREE.PointLight(0xc9d9e2, 0.9, 11, 2); fill.position.set(0, 2.1, 1.1); root.add(fill);\n  scene.add(root); root.userData={legs,arms}; return root;
 }
 function addCinematicAtmosphere(scene, mobileQuality) {
   const shaftMaterial=new THREE.MeshBasicMaterial({color:"#ffe5b5",transparent:true,opacity:mobileQuality ? .018 : .026,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
@@ -52,10 +52,10 @@ export default function RealCityView({ location, onStatus }) {
     const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#b9c8ce"); scene.fog=new THREE.FogExp2("#b9c8ce",.00135);
-      camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,5200);
+      camera=new THREE.PerspectiveCamera(mobileQuality ? 68 : 62,el.clientWidth/Math.max(1,el.clientHeight),.1,5200);
       renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power",alpha:false,depth:true,stencil:false});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileQuality ? 1 : 1.25)); renderer.setSize(el.clientWidth,el.clientHeight);
-      renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.04;
+      renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
       renderer.shadowMap.enabled=true; renderer.shadowMap.type=mobileQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
       renderer.domElement.style.filter="saturate(1.08) contrast(1.035)"; el.appendChild(renderer.domElement);
       const sky = new Sky();
@@ -76,10 +76,10 @@ export default function RealCityView({ location, onStatus }) {
       starGeometry.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
       const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: "#dce8ff", size: 2.2, sizeAttenuation: false, transparent: true, opacity: .72, depthWrite: false }));
       stars.name = "night-sky-stars"; stars.visible = false; scene.add(stars);
-      const hemi=new THREE.HemisphereLight(0xd7e2e5,0x514b43,1.35);scene.add(hemi);
+      const hemi=new THREE.HemisphereLight(0xd7e2e5,0x514b43,1.5);scene.add(hemi);
       const sun=new THREE.DirectionalLight(0xfff0d8,2.1);sun.name="world-sun";sun.position.set(-180,260,110);sun.castShadow=true;
       sun.shadow.mapSize.set(mobileQuality ? 512 : 1024,mobileQuality ? 512 : 1024);sun.shadow.camera.left=-145;sun.shadow.camera.right=145;sun.shadow.camera.top=145;sun.shadow.camera.bottom=-145;sun.shadow.camera.near=.5;sun.shadow.camera.far=520;sun.shadow.bias=-.00012;sun.shadow.normalBias=.035;sun.shadow.radius=mobileQuality?2:5;sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
-      const fill=new THREE.DirectionalLight(0xc0d0d4,0.22);fill.position.set(140,80,-160);scene.add(fill);
+      const fill=new THREE.DirectionalLight(0xc0d0d4,0.3);fill.position.set(140,80,-160);scene.add(fill);
       scene.userData.worldSky = sky; scene.userData.worldStars = stars; scene.userData.worldSun = sun;
       addCinematicAtmosphere(scene,mobileQuality);
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
@@ -112,7 +112,7 @@ export default function RealCityView({ location, onStatus }) {
           if(groundHeightAt)avatar.position.y=groundHeightAt(avatar.position.x,avatar.position.z);
           if(Math.abs(m.x)+Math.abs(m.y)>.02){avatar.rotation.y=yaw;const swing=Math.sin(t*.012)*.22;avatar.userData.legs.forEach((leg,i)=>leg.rotation.x=swing*(i?1:-1));avatar.userData.arms.forEach((arm,i)=>arm.rotation.x=swing*(i?-1:1));}
           const target=new THREE.Vector3(avatar.position.x,avatar.position.y+1.45,avatar.position.z);
-          const offset=new THREE.Vector3(Math.sin(yaw)*6.4,3.2+pitch*2,Math.cos(yaw)*6.4);
+          const offset=new THREE.Vector3(Math.sin(yaw)*(mobileQuality ? 7.2 : 6.4),(mobileQuality ? 3.6 : 3.2)+pitch*2,Math.cos(yaw)*(mobileQuality ? 7.2 : 6.4));
           camera.position.lerp(target.clone().add(offset),1-Math.exp(-7*dt));camera.lookAt(target);
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}
         realWorld?.update(dt,camera);
