@@ -114,8 +114,8 @@ export function applyRealWorld(scene, location, city, signal, onStatus) {
       if (o.isDirectionalLight && o.name !== "world-sun") o.intensity = light[1] * (c.cloud_cover > 70 ? .45 : 1);
       const materials = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
       materials.forEach(m => {
-        if (m.emissiveMap) m.emissiveIntensity = phase === "day" ? .04 : phase === "dusk" ? .32 : .62;
-        if (m.userData?.nightGlow) m.emissiveIntensity = phase === "night" ? 1.8 : phase === "dusk" ? .65 : .02;
+        if (m.emissiveMap) m.emissiveIntensity = phase === "day" ? 0 : phase === "dusk" ? .055 : .16;
+        if (m.userData?.nightGlow) m.emissiveIntensity = phase === "night" ? .72 : phase === "dusk" ? .2 : .015;
         if (m.userData?.waterShader) m.userData.waterShader.uniforms.uTime.value = now / 1000;
       });
       if (o.isPointLight && o.userData.nightOnly) o.intensity = phase === "night" ? o.userData.nightIntensity * .62 : phase === "dusk" ? o.userData.nightIntensity * .3 : 0;
