@@ -36,16 +36,6 @@ export default function App() {
     setMessage("실사 3D 도시를 불러오는 중입니다.");
   };
 
-  const resetKey = () => {
-    window.localStorage.removeItem("earth-sim-google-key");
-    window.localStorage.removeItem("earth-sim-ion-token");
-    setApiKey("");
-    setIonToken("");
-    setDraftKey("");
-    setDraftIonToken("");
-    setSetupOpen(true);
-  };
-
   return (
     <main className="game-shell">
       {apiKey && ionToken && <RealCityView apiKey={apiKey} ionToken={ionToken} city={city} district={district} onStatus={handleStatus} />}
