@@ -20,20 +20,22 @@ const inside = ([x, z], poly) => poly.reduce((hit, a, i) => {
   return (a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0] ? !hit : hit;
 }, false);
 
-function sign(text) {
-  const c = document.createElement("canvas"); c.width = 512; c.height = 112;
+function sign(text, compact = false) {
+  const c = document.createElement("canvas"); c.width = compact ? 256 : 512; c.height = compact ? 56 : 112;
   const g = c.getContext("2d");
+  const scale = compact ? .5 : 1;
+  g.scale(scale, scale);
   g.fillStyle = "#1b2428e8"; g.fillRect(7, 15, 498, 82);
   g.strokeStyle = "#c7bda6aa"; g.lineWidth = 2; g.strokeRect(8, 16, 496, 80);
   g.fillStyle = "#e8e4d9"; g.font = "500 43px 'Noto Sans KR', sans-serif";
   g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 256, 57, 470);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(4, .88), new THREE.MeshBasicMaterial({ map }));
+  return new THREE.Mesh(new THREE.PlaneGeometry(compact ? 2 : 4, compact ? .44 : .88), new THREE.MeshBasicMaterial({ map }));
 }
 
-function placeShops(scene, location, shops, buildings) {
+function placeShops(scene, location, shops, buildings, mobileQuality = false) {
   const used = new Map();
-  shops.slice(0, 300).forEach(s => {
+  shops.slice(0, mobileQuality ? 55 : 300).forEach(s => {
     const x = (s.lon - location.lon) * 111320 * Math.cos(location.lat * Math.PI / 180);
     const z = -(s.lat - location.lat) * 111320;
     let best;
@@ -50,7 +52,7 @@ function placeShops(scene, location, shops, buildings) {
     if (inside([px + nx * .5, pz + nz * .5], poly)) { nx = -nx; nz = -nz; }
     const key = `${Math.round(px / 4)},${Math.round(pz / 4)}`, n = used.get(key) || 0;
     used.set(key, n + 1);
-    const m = sign(s.tags.name);
+    const m = sign(s.tags.name, mobileQuality);
     m.position.set(px + nx * .45, 3.4 + n, pz + nz * .45);
     m.rotation.y = Math.atan2(nx, nz);
     scene.add(m);
@@ -135,7 +137,7 @@ export function applyRealWorld(scene, location, city, signal, onStatus) {
   signal.addEventListener("abort", () => clearInterval(timer));
 
   fetchShops(location, signal)
-    .then(shops => { if (!signal.aborted) placeShops(scene, location, shops, city.buildings); })
+    .then(shops => { if (!signal.aborted) placeShops(scene, location, shops, city.buildings, city.mobileQuality); })
     .catch(e => { if (!signal.aborted) onStatus?.(e.message); });
 
   let waterClock = 0;
