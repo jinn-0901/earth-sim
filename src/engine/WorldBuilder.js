@@ -196,6 +196,84 @@ function pointInPolygon(point, polygon) {
   }
   return inside;
 }
+const surfaceTextureCache = new Map();
+function proceduralSurface(kind, seed = 0) {
+  const key = kind + ":" + seed;
+  if (surfaceTextureCache.has(key)) return surfaceTextureCache.get(key);
+  const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
+  const g = canvas.getContext("2d");
+  const base = kind === "tile" ? "#914f3c" : kind === "wood" ? "#765b43" : "#77766f";
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  if (kind === "tile") {
+    for (let y = 0; y < 256; y += 18) {
+      const shift = (Math.floor(y / 18) % 2) * 16;
+      for (let x = -16 + shift; x < 256; x += 32) {
+        g.fillStyle = "#d39a78"; g.fillRect(x + 1, y + 1, 29, 2);
+        g.fillStyle = "#542f29"; g.fillRect(x, y + 3, 2, 15);
+        g.fillStyle = "#ffffff18"; g.fillRect(x + 3, y + 4, 24, 2);
+      }
+    }
+  } else if (kind === "wood") {
+    for (let y = 0; y < 256; y += 28) {
+      g.fillStyle = "#342a22"; g.fillRect(0, y, 256, 2);
+      for (let x = 12; x < 256; x += 64) {
+        g.fillStyle = "#c09b70"; g.fillRect(x, y + 3, 2, 22);
+      }
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = "#ffffff0b"; g.fillRect((i * 47 + seed * 13) % 256, y + 5, 24, 1);
+      }
+    }
+  } else {
+    for (let y = 0; y < 256; y += 32) for (let x = 0; x < 256; x += 32) {
+      const n = seeded(seed * 1000 + x * 7 + y * 13);
+      g.fillStyle = n > .5 ? "#ffffff12" : "#00000013";
+      g.fillRect(x + 1, y + 1, 30, 30);
+      g.strokeStyle = "#45454155"; g.strokeRect(x, y, 32, 32);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2); tex.anisotropy = 4; surfaceTextureCache.set(key, tex);
+  return tex;
+}
+function addArchitecturalGrammar(points, height, type, index, parent) {
+  if (points.length < 3) return;
+  const center = points.reduce((a, p) => [a[0] + p[0] / points.length, a[1] + p[1] / points.length], [0, 0]);
+  const width = Math.max(...points.map(p => p[0])) - Math.min(...points.map(p => p[0]));
+  const depth = Math.max(...points.map(p => p[1])) - Math.min(...points.map(p => p[1]));
+  const rng = seeded(index + 81);
+  const trim = new THREE.MeshStandardMaterial({ color: type === "commercial" ? "#4d5759" : "#716b60", roughness: .86 });
+  // Roof parapets and a small service core break up otherwise featureless extruded blocks.
+  if (width > 7 && depth > 7 && height > 5) {
+    const parapetHeight = type === "apartment" ? .72 : .42;
+    const parapet = new THREE.Mesh(new THREE.ExtrudeGeometry(shapeFrom(points), { depth: parapetHeight, bevelEnabled: false }), trim);
+    parapet.rotation.x = -Math.PI / 2; parapet.position.y = height - .02; parent.add(parapet);
+    if (rng > .28) {
+      const unit = new THREE.Mesh(new THREE.BoxGeometry(Math.min(4, width * .22), .9, Math.min(3, depth * .2)),
+        new THREE.MeshStandardMaterial({ color: "#777d7d", roughness: .9 }));
+      unit.position.set(center[0], height + .48, center[1]); unit.castShadow = true; parent.add(unit);
+    }
+  }
+  // Low-rise retail buildings get a shallow awning; apartment blocks get a few projecting balconies.
+  if (type === "commercial" && height < 24 && width > 8) {
+    const a = points[0], b = points[1], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+    if (len > 5) {
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(Math.min(8, len * .7), .18, 1.05),
+        new THREE.MeshStandardMaterial({ color: ["#8a5141", "#526c70", "#b18b57"][index % 3], roughness: .78 }));
+      awning.position.set((a[0] + b[0]) / 2, Math.min(4.2, height * .45), (a[1] + b[1]) / 2);
+      awning.rotation.y = -Math.atan2(dz, dx); awning.castShadow = true; parent.add(awning);
+    }
+  } else if (type === "apartment" && height > 12 && width > 9) {
+    const balconyMat = new THREE.MeshStandardMaterial({ color: "#9b9c97", metalness: .45, roughness: .62 });
+    const count = Math.min(3, Math.max(1, Math.floor(width / 9)));
+    for (let i = 0; i < count; i++) {
+      const x = center[0] - width * .28 + i * width * .28;
+      const balcony = new THREE.Mesh(new THREE.BoxGeometry(Math.min(2.8, width * .2), .12, .72), balconyMat);
+      balcony.position.set(x, Math.min(height - 2, 4 + (i % 2) * 3), center[1] + depth * .5);
+      balcony.castShadow = true; parent.add(balcony);
+    }
+  }
+}
 function addBuilding(way, origin, index, buildings, architecture) {
   const pts = (way.geometry || []).map(p => toLocal(p, origin));
   if (pts.length > 2 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < .2) pts.pop();
@@ -234,11 +312,14 @@ function addBuilding(way, origin, index, buildings, architecture) {
   const groundMat = hasShopfront ? m.shops[index % m.shops.length] : facadeMat;
   const roofMaterialTag = String(tags["roof:material"] || "").toLowerCase();
   const roofColor = tags["roof:colour"] || tags["roof:color"];
+  const roofKind = /tile|terracotta/.test(roofMaterialTag) ? "tile" :
+    /wood|timber/.test(roofMaterialTag) ? "wood" : "stone";
   const roofMat = new THREE.MeshStandardMaterial({
-    color: roofColor || (/metal|tin/.test(roofMaterialTag) ? "#687276" :
-      /tile|terracotta/.test(roofMaterialTag) ? "#884d3d" :
-      /slate/.test(roofMaterialTag) ? "#51565c" : "#777b7c"),
-    roughness: /metal/.test(roofMaterialTag) ? .55 : .92,
+    map: proceduralSurface(roofKind, index % 5),
+    color: roofColor || (/metal|tin/.test(roofMaterialTag) ? "#a3aaab" : "#ffffff"),
+    roughness: /metal/.test(roofMaterialTag) ? .55 : .9,
+    metalness: /metal/.test(roofMaterialTag) ? .38 : 0,
+    bumpMap: proceduralSurface(roofKind, index % 5), bumpScale: .045,
     side: THREE.DoubleSide
   });
 
@@ -253,6 +334,7 @@ function addBuilding(way, origin, index, buildings, architecture) {
   const roof = new THREE.Mesh(roofGeo, roofMat);
   roof.position.y = height + .035;
   architecture.add(roof);
+  addArchitecturalGrammar(pts, height, type, index, architecture);
 
   // Building-part objects carry their own base elevation and can form stepped building masses.
   buildings.push(pts);
@@ -741,7 +823,12 @@ export async function buildCity(scene, location, signal, status) {
   water.slice(0, 100).forEach(w => {
     const pts = (w.geometry || []).map(p => toLocal(p, location));
     if (pts.length < 3) return;
-    const waterMaterial = new THREE.MeshPhysicalMaterial({ color: "#477f91", roughness: .2, metalness: .12, clearcoat: .9, clearcoatRoughness: .16, transparent: true, opacity: .96, side: THREE.DoubleSide });
+    const waterMaterial = new THREE.MeshPhysicalMaterial({
+      color: "#477f91", roughness: .12, metalness: .08, clearcoat: 1,
+      clearcoatRoughness: .08, transmission: mobileQuality ? .12 : .34,
+      thickness: .8, ior: 1.333, transparent: true, opacity: .94,
+      side: THREE.DoubleSide
+    });
     waterMaterial.userData.animatedWater = true;
     waterMaterial.onBeforeCompile = shader => {
       shader.uniforms.uTime = { value: 0 };
@@ -754,7 +841,8 @@ export async function buildCity(scene, location, signal, status) {
       shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `
         #include <color_fragment>
         float glint = sin(vViewPosition.x * .13 + uTime) * cos(vViewPosition.y * .16 - uTime * 1.2);
-        diffuseColor.rgb *= .97 + glint * .045;
+        float caustic = sin(vViewPosition.x * .22 + uTime * 1.8) * sin(vViewPosition.y * .19 - uTime * 1.3);
+        diffuseColor.rgb *= .95 + glint * .045 + abs(caustic) * .035;
       `);
       waterMaterial.userData.waterShader = shader;
     };
