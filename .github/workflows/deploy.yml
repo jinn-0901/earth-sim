@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -25,30 +25,6 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
-      - name: Restore project files into repository
-        run: |
-          if [ -d payload ]; then
-            cat payload/part-*.b64 | base64 -d > /tmp/earth-sim.zip
-            mkdir -p _source
-            unzip -oq /tmp/earth-sim.zip -d _source || true
-            test -f _source/earth-sim/public/index.html
-            test -f _source/earth-sim/public/app.js
-            test -f _source/earth-sim/public/styles.css
-            mkdir -p public
-            cp -R _source/earth-sim/public/. public/
-            cp _source/earth-sim/README.md README.md
-            if [ -f public/.nojekell ]; then mv public/.nojekell public/.nojekyll; fi
-            rm -rf payload
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A public README.md payload
-            if ! git diff --cached --quiet; then
-              git commit -m "Add earth-sim source files"
-              git push
-            fi
-          else
-            echo "Project source files already restored."
-          fi
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
