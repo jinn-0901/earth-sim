@@ -52,12 +52,12 @@ export default function RealCityView({ location, onStatus }) {
     const abort=new AbortController();
     const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
     try {
-      scene=new THREE.Scene(); scene.background=new THREE.Color("#b9c8ce"); scene.fog=new THREE.FogExp2("#b9c8ce",.00135);
-      camera=new THREE.PerspectiveCamera(mobileQuality ? 68 : 62,el.clientWidth/Math.max(1,el.clientHeight),.1,5200);
+      scene=new THREE.Scene(); scene.background=new THREE.Color("#b9c8ce"); scene.fog=new THREE.FogExp2("#b9c8ce",mobileQuality ? .0024 : .00135);
+      camera=new THREE.PerspectiveCamera(mobileQuality ? 64 : 62,el.clientWidth/Math.max(1,el.clientHeight),.1,mobileQuality ? 680 : 5200);
       renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance",alpha:false,depth:true,stencil:false});
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileQuality ? 1.25 : 1.75)); renderer.setSize(el.clientWidth,el.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileQuality ? 1 : 1.75)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
-      renderer.shadowMap.enabled=true; renderer.shadowMap.type=mobileQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+      renderer.shadowMap.enabled=!mobileQuality; renderer.shadowMap.type=mobileQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
       renderer.domElement.style.filter="saturate(1.08) contrast(1.035)"; el.appendChild(renderer.domElement);
       const sky = new Sky();
       sky.name = "real-atmosphere-sky"; sky.scale.setScalar(4200);
