@@ -101,20 +101,16 @@ function facade(wall, frame, glassy, seed) {
   return material(pair, glassy ? .35 : .85);
 }
 // 1층 상가 4칸 (한 칸 6m)
+// 1층 상가의 유리 진열창과 실내 조명
 function storefront(seed) {
   const pair = canvasPair(), [a, e] = pair;
-  const names = ["카페 온", "24시 편의점", "김밥천국", "서울약국", "치킨 & 맥주", "꽃집 봄", "분식", "베이커리"];
-  const colors = ["#1f8a5b", "#d9480f", "#1864ab", "#c2255c", "#f2f2f2"];
-  a.fillStyle = "#34302e"; a.fillRect(0, 0, 512, 512); e.fillStyle = "#000"; e.fillRect(0, 0, 512, 512);
+  a.fillStyle = "#34302e"; a.fillRect(0, 0, 512, 512);
+  e.fillStyle = "#000"; e.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 4; i++) {
-    const x = i * 128, c = colors[(i + seed) % colors.length];
-    [a, e].forEach(g => {
-      g.fillStyle = c; g.fillRect(x + 4, 20, 120, 100);
-      g.fillStyle = c === "#f2f2f2" ? "#222" : "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.font = "bold 40px sans-serif"; g.fillText(names[(i + seed * 3) % names.length], x + 64, 72, 110);
-    });
+    const x = i * 128;
     e.fillStyle = "#d9a25a"; e.fillRect(x + 10, 150, 108, 350);
-    e.fillStyle = "#6b4523"; for (let k = 0; k < 4; k++) e.fillRect(x + 18 + k * 26, 340 - seeded(k + i + seed) * 90, 18, 160);
+    e.fillStyle = "#6b4523";
+    for (let k = 0; k < 4; k++) e.fillRect(x + 18 + k * 26, 340 - seeded(k + i + seed) * 90, 18, 160);
     e.fillStyle = "#1b1410"; e.fillRect(x + 62, 150, 5, 350); e.fillRect(x + 10, 230, 108, 5);
   }
   return material(pair, .6);
