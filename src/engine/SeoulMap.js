@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
+const DATASET = "https://huggingfacesco/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
 const LAYER_COLORS = [
   "#303638", "#a7a49d", "#888780", "#5f7955", "#47758a", "#aaa69d",
   "#e4e1d9", "#d4b64f", "#c4ad7c", "#777a79", "#85847d", "#c9b17e",
@@ -712,7 +712,8 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent)
   add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
 }
-export async function loadSeoulMap(scene, location, signal, status) {
+export async function loadSeoulMap(scene, location, signal, status, options = {}) {
+  const mobileQuality = Boolean(options.mobileQuality);
   const east = (location.lon - 126.978) * 88237.4;
   const north = (location.lat - 37.5665) * 110574;
   const centerX = Math.floor(east / 500), centerZ = Math.floor(north / 500);
@@ -721,7 +722,7 @@ export async function loadSeoulMap(scene, location, signal, status) {
   for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)coords.push({ix:centerX+dx,iz:centerZ+dz,d:(centerX+dx+.5)**2+(centerZ+dz+.5)**2});
   coords.sort((a,b)=>a.d-b.d);
   const chunks=[];
-  for(const c of coords.slice(0,4)){if(signal.aborted)return null;try{const tile=await fetchChunk(c.ix,c.iz,signal);if(tile)chunks.push(tile);}catch(error){if(error.name==="AbortError")throw error;}}
+  for(const c of coords.slice(0,mobileQuality ? 1 : 4)){if(signal.aborted)return null;try{const tile=await fetchChunk(c.ix,c.iz,signal);if(tile)chunks.push(tile);}catch(error){if(error.name==="AbortError")throw error;}}
   if(signal.aborted)return null;
   if (!chunks.length) return null;
 
@@ -780,7 +781,7 @@ export async function loadSeoulMap(scene, location, signal, status) {
     if (daelimDistance > 65) daelimTarget = null;
   }
   let detailedBuildingCount = 0;
-  for (const item of allBuildings.slice(0, 800)) {
+  for (const item of allBuildings.slice(0, mobileQuality ? 320 : 800)) {
     if (item === daelimTarget) {
       createDaelimWarehouse(item.tile, item.building, east, north, groundOffset, architecture, footprints);
       continue;
@@ -789,7 +790,7 @@ export async function loadSeoulMap(scene, location, signal, status) {
     const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length + item.tile.ix * 500 - east;
     const cz = -(ring.reduce((sum, p) => sum + p[1], 0) / ring.length + item.tile.iz * 500 - north);
     const closeEnough = cx * cx + cz * cz < 165 * 165;
-    const detailed = closeEnough && detailedBuildingCount < 140 && item.building.height >= 5.5;
+    const detailed = closeEnough && detailedBuildingCount < (mobileQuality ? 55 : 140) && item.building.height >= 5.5;
     if (detailed) detailedBuildingCount++;
     createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints, detailed);
   }
@@ -801,6 +802,6 @@ export async function loadSeoulMap(scene, location, signal, status) {
     ground, parks, architecture, buildings: footprints, groundHeightAt,
     buildingCount: footprints.length, roadCount: 0, parkCount: 0,
     realModelCount: 0, terrainInfo: { hasElevation: true },
-    chunksLoaded: chunks.length
+    chunksLoaded: chunks.length, mobileQuality
   };
 }
