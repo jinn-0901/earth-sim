@@ -146,7 +146,10 @@ void AEarthSimCityActor::BuildFromOverpass(const TSharedPtr<FJsonObject>& Root)
             if (Height <= 0.0)
             {
                 double Levels = 0.0;
-                if (Tags->TryGetNumberField(TEXT("building:levels"), Levels)) Height = Levels * 3.1;
+                FString LevelsText;
+                if (Tags->TryGetStringField(TEXT("building:levels"), LevelsText)) Levels = FCString::Atod(*LevelsText);
+                else Tags->TryGetNumberField(TEXT("building:levels"), Levels);
+                if (Levels > 0.0) Height = Levels * 3.1;
             }
             if (Height <= 0.0) Height = BuildingType.Contains(TEXT("apartments")) ? 18.0 : 8.0;
             AddBuilding(Points, FMath::Clamp(static_cast<float>(Height), 3.5f, 120.0f) * 100.0f);
