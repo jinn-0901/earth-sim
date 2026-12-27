@@ -76,13 +76,13 @@ function addBuilding(way, origin, index, buildings, architecture) {
   if (pts.length < 4 || pts.length > 80) return;
   const area = polygonArea(pts);
   if (area < 14 || area > 18000) return;
-  const tags = way.tags || {}, type = category(tags), bounds = pts.reduce((b, p) => ({
+  const tags = way.tags || {}, type = category(tags);
+  const bounds = pts.reduce((b, p) => ({
     minX: Math.min(b.minX, p[0]), maxX: Math.max(b.maxX, p[0]),
     minZ: Math.min(b.minZ, p[1]), maxZ: Math.max(b.maxZ, p[1])
   }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
   const width = bounds.maxX - bounds.minX, depth = bounds.maxZ - bounds.minZ;
-  const levelsTag = Number(tags["building:levels"]);
-  const taggedHeight = parseFloat(tags.height);
+  const levelsTag = Number(tags["building:levels"]), taggedHeight = parseFloat(tags.height);
   const defaultLevels = type === "residential" ? 1 + Math.floor(seeded(index) * 2)
     : type === "apartment" ? 4 + Math.floor(seeded(index + 3) * 10)
     : type === "industrial" ? 1 + Math.floor(seeded(index + 4) * 2)
@@ -90,61 +90,83 @@ function addBuilding(way, origin, index, buildings, architecture) {
     : 2 + Math.floor(seeded(index + 5) * 7);
   const floors = clamp(Number.isFinite(levelsTag) && levelsTag > 0 ? levelsTag : defaultLevels, 1, 32);
   const height = clamp(Number.isFinite(taggedHeight) && taggedHeight > 3 ? taggedHeight : floors * 3.15, 3.4, 105);
-  const base = type === "commercial" ? 0.25 : 0.12;
+  const base = type === "commercial" ? .3 : .12;
   const colorTag = tags["building:colour"] || tags.colour;
   const color = colorTag && /^#[0-9a-f]{3,8}$/i.test(colorTag) ? colorTag : palettes[type][Math.floor(seeded(index + 1) * palettes[type].length)];
-  const wallMat = new THREE.MeshStandardMaterial({ color, roughness: type === "commercial" ? .62 : .86, metalness: type === "commercial" ? .12 : .02 });
+  const wallMat = new THREE.MeshStandardMaterial({ color, roughness: type === "commercial" ? .56 : .82, metalness: type === "commercial" ? .16 : .025 });
   const shape = shapeFrom(pts);
   const wallGeo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 });
   wallGeo.rotateX(-Math.PI / 2);
   const wall = new THREE.Mesh(wallGeo, wallMat);
-  wall.position.y = base; wall.castShadow = true; wall.receiveShadow = true;
-  architecture.add(wall);
-  const roofColor = tags["roof:colour"] || (type === "residential" ? "#71685c" : "#666d6c");
-  const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: .88, side: THREE.DoubleSide });
+  wall.position.y = base; wall.castShadow = true; wall.receiveShadow = true; architecture.add(wall);
+
+  const roofColor = tags["roof:colour"] || (type === "residential" ? "#71685c" : "#626b6b");
+  const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: .9, side: THREE.DoubleSide });
   const roofGeo = new THREE.ShapeGeometry(shape); roofGeo.rotateX(-Math.PI / 2);
-  const roof = new THREE.Mesh(roofGeo, roofMat); roof.position.y = height + base + .025; roof.receiveShadow = true; architecture.add(roof);
-  const perimeter = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], height + base + .045, p[1]))), new THREE.LineBasicMaterial({ color: "#d2cbbb", transparent: true, opacity: .55 }));
-  architecture.add(perimeter);
-  // Roof silhouettes and mechanical structures make blocks read as buildings, not plain extrusions.
+  const roof = new THREE.Mesh(roofGeo, roofMat); roof.position.y = height + base + .035; roof.receiveShadow = true; architecture.add(roof);
+
   const center = pts.reduce((v, p) => [v[0] + p[0] / pts.length, v[1] + p[1] / pts.length], [0, 0]);
-  const roofGroup = new THREE.Group(); roofGroup.position.set(0, height + base, 0); architecture.add(roofGroup);
-  const parapetMat = new THREE.MeshStandardMaterial({ color: color, roughness: .9 });
-  const parapet = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .48, bevelEnabled: false }), parapetMat);
-  parapet.rotateX(-Math.PI / 2); roofGroup.add(parapet);
-  if (type === "residential" && height < 9 && Math.min(width, depth) > 5) {
-    const roofShape = new THREE.Shape();
-    roofShape.moveTo(bounds.minX, -bounds.minZ); roofShape.lineTo(bounds.maxX, -bounds.minZ);
-    roofShape.lineTo(bounds.maxX, -bounds.maxZ); roofShape.lineTo(bounds.minX, -bounds.maxZ); roofShape.closePath();
-    const ridge = new THREE.Mesh(new THREE.ConeGeometry(Math.max(width, depth) * .48, Math.min(width, depth) * .42, 4),
-      new THREE.MeshStandardMaterial({ color: roofColor, roughness: .95 }));
-    ridge.rotation.y = Math.PI / 4; ridge.scale.set(1, 1, Math.min(1, Math.max(.35, depth / Math.max(width, depth))));
-    ridge.position.set(center[0], height + base + Math.min(width, depth) * .16, center[1]); architecture.add(ridge);
-  } else {
-    const hvacCount = type === "industrial" ? 4 : type === "commercial" ? 3 : 1 + Math.floor(seeded(index + 10) * 3);
-    const hvacMat = new THREE.MeshStandardMaterial({ color: "#777f7e", roughness: .78, metalness: .35 });
-    for (let k = 0; k < hvacCount; k++) {
-      const sx = Math.max(.8, Math.min(3.2, width * .13)), sz = Math.max(.8, Math.min(2.8, depth * .13));
-      const unit = new THREE.Mesh(new THREE.BoxGeometry(sx, .8 + seeded(index + k) * .6, sz), hvacMat);
-      unit.position.set(bounds.minX + width * (.25 + seeded(index + k * 2) * .5), height + base + .5, bounds.minZ + depth * (.25 + seeded(index + k * 3) * .5));
-      unit.castShadow = true; architecture.add(unit);
-    }
-  }
-  // Facade bays follow every real footprint edge; window scale and spacing respond to building dimensions.
-  const glass = new THREE.MeshPhysicalMaterial({ color: type === "commercial" ? "#526a70" : "#52636a", roughness: .24, metalness: .18, clearcoat: .8 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: type === "industrial" ? "#697270" : "#d0c9bc", roughness: .76 });
-  const windowGeo = new THREE.BoxGeometry(1, 1, .12), frameGeo = new THREE.BoxGeometry(1.12, 1.16, .1);
-  const windows = [];
-  const floorCount = Math.min(26, Math.max(1, Math.floor(height / 3.15)));
+  const detail = new THREE.Group(); architecture.add(detail);
+  const trimColor = type === "industrial" ? "#737b78" : "#e0dbcf";
+  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: .72, metalness: .08 });
+  const darkTrim = new THREE.MeshStandardMaterial({ color: "#555d5d", roughness: .7, metalness: .12 });
+  const glassColor = type === "commercial" ? "#344f5b" : type === "apartment" ? "#526c70" : "#617174";
+  const glass = new THREE.MeshPhysicalMaterial({ color: glassColor, roughness: .19, metalness: .2, clearcoat: 1, clearcoatRoughness: .12 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: type === "commercial" ? "#687879" : "#ded8ca", roughness: .65, metalness: .1 });
+  const windowGeo = new THREE.BoxGeometry(1, 1, .1);
+  const frameGeo = new THREE.BoxGeometry(1.14, 1.18, .13);
+  const windows = [], frames = [];
+  const floorCount = Math.max(1, Math.min(30, Math.floor((height - .35) / 3.15)));
+  const isGlassTower = type === "commercial" && height > 18;
+  const spacing = type === "industrial" ? 5.8 : type === "commercial" ? 2.8 : type === "apartment" ? 3.35 : 4.1;
   for (let edge = 0; edge < pts.length; edge++) {
-    const a = pts[edge], b = pts[(edge + 1) % pts.length], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-    if (len < 4.5) continue;
-    const count = Math.max(1, Math.min(18, Math.floor(len / (type === "commercial" ? 3.1 : 3.8))));
+    const a = pts[edge], b = pts[(edge + 1) % pts.length];
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+    if (len < 4) continue;
+    const count = Math.max(1, Math.min(24, Math.floor(len / spacing)));
     const angle = Math.atan2(-dx, dz);
-    for (let floor = 0; floor < floorCount; floor++) for (let j = 0; j < count; j++) {
-      const t = (j + .5) / count, x = a[0] + dx * t, z = a[1] + dz * t;
-      const y = base + 1.05 + floor * 3.15, ww = Math.min(1.75, len / count * .48), wh = floor === 0 ? 1.55 : 1.35;
-      windows.push({ x, y, z, angle, w: ww, h: wh });
+    const nx = -dz / len, nz = dx / len;
+    for (let floor = 0; floor < floorCount; floor++) {
+      const y = base + 1.05 + floor * 3.15;
+      for (let j = 0; j < count; j++) {
+        const t = (j + .5) / count, x = a[0] + dx * t, z = a[1] + dz * t;
+        const ww = Math.min(type === "commercial" ? 2.2 : 1.7, len / count * .58);
+        const wh = type === "industrial" ? 1.2 : floor === 0 ? 1.75 : 1.48;
+        const balcony = type === "apartment" && floors >= 4 && floor > 0 && seeded(index * 97 + edge * 23 + j * 7 + floor) > .57;
+        windows.push({ x, y, z, angle, w: ww, h: wh });
+        if (balcony) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(ww * .92, .055, .48), frameMat);
+          rail.position.set(x + nx * .48, y - .58, z + nz * .48); rail.rotation.y = angle; detail.add(rail);
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(ww * 1.02, .09, .62), darkTrim);
+          slab.position.set(x + nx * .31, y - .84, z + nz * .31); slab.rotation.y = angle; slab.castShadow = true; detail.add(slab);
+          for (let post = -1; post <= 1; post++) {
+            const upright = new THREE.Mesh(new THREE.BoxGeometry(.045, .34, .045), frameMat);
+            upright.position.set(x + nx * .48 + Math.cos(angle) * post * ww * .38, y - .72, z + nz * .48 + Math.sin(angle) * post * ww * .38);
+            detail.add(upright);
+          }
+        }
+      }
+    }
+    // Subtle vertical facade piers create real wall depth and break the flat-box appearance.
+    if (type !== "industrial" && len > 8) {
+      const pierCount = Math.max(2, Math.floor(len / (type === "commercial" ? 7.5 : 10)));
+      for (let p = 0; p <= pierCount; p++) {
+        const t = p / pierCount, x = a[0] + dx * t, z = a[1] + dz * t;
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(.16, height, .22), trimMat);
+        pier.position.set(x + nx * .07, base + height / 2, z + nz * .07);
+        pier.rotation.y = angle; pier.castShadow = true; detail.add(pier);
+      }
+    }
+    // Horizontal slab edges and shadow reveals separate storeys.
+    if (floors > 1 && type !== "industrial") {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(len, .11, .19), trimMat);
+      band.position.set((a[0] + b[0]) / 2 + nx * .035, base + height - .12, (a[1] + b[1]) / 2 + nz * .035);
+      band.rotation.y = angle; detail.add(band);
+      for (let floor = 1; floor < floorCount; floor++) {
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(len, .065, .13), darkTrim);
+        sill.position.set((a[0] + b[0]) / 2 + nx * .055, base + floor * 3.15, (a[1] + b[1]) / 2 + nz * .055);
+        sill.rotation.y = angle; detail.add(sill);
+      }
     }
   }
   if (windows.length) {
@@ -157,6 +179,32 @@ function addBuilding(way, origin, index, buildings, architecture) {
     });
     winMesh.instanceMatrix.needsUpdate = true; frameMesh.instanceMatrix.needsUpdate = true;
     architecture.add(frameMesh, winMesh);
+  }
+
+  // Roof parapets, mechanical equipment and occasional pitched roofs.
+  const roofGroup = new THREE.Group(); roofGroup.position.y = height + base; architecture.add(roofGroup);
+  const parapet = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .42, bevelEnabled: false }), trimMat);
+  parapet.rotateX(-Math.PI / 2); roofGroup.add(parapet);
+  if (type === "residential" && height < 9 && Math.min(width, depth) > 5) {
+    const ridge = new THREE.Mesh(new THREE.ConeGeometry(Math.max(width, depth) * .43, Math.min(width, depth) * .34, 4),
+      new THREE.MeshStandardMaterial({ color: roofColor, roughness: .96 }));
+    ridge.rotation.y = Math.PI / 4;
+    ridge.scale.set(1, 1, Math.min(1, Math.max(.35, depth / Math.max(width, depth))));
+    ridge.position.set(center[0], height + base + Math.min(width, depth) * .13, center[1]);
+    architecture.add(ridge);
+  } else {
+    const hvacCount = type === "industrial" ? 5 : type === "commercial" ? 4 : 1 + Math.floor(seeded(index + 10) * 3);
+    for (let k = 0; k < hvacCount; k++) {
+      const sx = Math.max(.8, Math.min(3.2, width * .13)), sz = Math.max(.8, Math.min(2.8, depth * .13));
+      const unit = new THREE.Mesh(new THREE.BoxGeometry(sx, .75 + seeded(index + k) * .55, sz), darkTrim);
+      unit.position.set(bounds.minX + width * (.25 + seeded(index + k * 2) * .5), height + base + .4, bounds.minZ + depth * (.25 + seeded(index + k * 3) * .5));
+      unit.castShadow = true; architecture.add(unit);
+    }
+  }
+  // A heavier ground-floor plinth gives larger buildings a convincing street-level base.
+  if (floors >= 3 && type !== "industrial") {
+    const plinth = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 1.05, bevelEnabled: false }), darkTrim);
+    plinth.rotateX(-Math.PI / 2); plinth.position.y = base; plinth.castShadow = true; architecture.add(plinth);
   }
   buildings.push(pts);
 }
