@@ -229,7 +229,7 @@ export default function RealCityView({location,onStatus}){
  useEffect(()=>{
   const el=host.current;if(!el)return;
   let renderer,scene,camera,player,raf,observer,disposed=false,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0;
-  const abort=new AbortController(),origin=[location.lon,location.lat],paths=[],npcs=[],obstacles=[];let traffic=[];
+  const abort=new AbortController(),origin=[location.lon,location.lat],paths=[],npcs=[],obstacles=[];let traffic=[],terrainData={heightAt:()=>0};
   const stopZoom=e=>{if(e.cancelable)e.preventDefault();};
   const stopPinch=e=>{if(e.cancelable)e.preventDefault();};
   document.addEventListener("touchmove",stopZoom,{passive:false});
@@ -253,7 +253,7 @@ export default function RealCityView({location,onStatus}){
      let terrain;
      try{terrain=await loadTerrain(scene,origin,lat,lon,abort.signal);}
      catch(error){if(error.name==="AbortError")return;console.warn("Terrain unavailable; using flat ground",error);terrain={heightAt:()=>0,heightForElevation:()=>0};const fallback=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshStandardMaterial({color:"#aeb19b",roughness:1}));fallback.rotation.x=-Math.PI/2;fallback.position.y=-.08;scene.add(fallback);}
-     if(disposed)return;
+     if(disposed)return;terrainData=terrain;
      const water=ways.filter(w=>w.tags?.natural==="water"||w.tags?.water||w.tags?.landuse==="reservoir"||["riverbank","river","stream","canal"].includes(w.tags?.waterway));
      roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths,terrain));
      water.slice(0,80).forEach(w=>addWater(scene,w,origin,terrain));
@@ -279,7 +279,7 @@ export default function RealCityView({location,onStatus}){
     if(player){
      const m=move.current,forward=m.y,side=m.x,mag=Math.hypot(forward,side)||1,norm=mag>1?1/mag:1,speed=(m.fast?7:3.5)*dt,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed*norm,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed*norm;
      const nextX=player.position.x+dx,nextZ=player.position.z+dz,blocked=(x,z)=>obstacles.some(poly=>pointInPolygon([x,z],poly));
-     if(!blocked(nextX,nextZ)){player.position.x=nextX;player.position.z=nextZ;}else{if(!blocked(nextX,player.position.z))player.position.x=nextX;if(!blocked(player.position.x,nextZ))player.position.z=nextZ;}player.position.y=terrain.heightAt(player.position.x,player.position.z);if(Math.abs(forward)+Math.abs(side)>.05){player.rotation.y=yaw;const sw=Math.sin(t*.013)*.45;player.userData.legs.forEach((l,i)=>l.rotation.x=sw*(i?1:-1));player.userData.arms.forEach((a,i)=>a.rotation.x=-sw*(i?1:-1));}
+     if(!blocked(nextX,nextZ)){player.position.x=nextX;player.position.z=nextZ;}else{if(!blocked(nextX,player.position.z))player.position.x=nextX;if(!blocked(player.position.x,nextZ))player.position.z=nextZ;}player.position.y=terrainData.heightAt(player.position.x,player.position.z);if(Math.abs(forward)+Math.abs(side)>.05){player.rotation.y=yaw;const sw=Math.sin(t*.013)*.45;player.userData.legs.forEach((l,i)=>l.rotation.x=sw*(i?1:-1));player.userData.arms.forEach((a,i)=>a.rotation.x=-sw*(i?1:-1));}
      updateTraffic(traffic,dt);
      npcs.forEach((n,i)=>{const path=n.userData.path,idx=n.userData.idx,target=path[idx];if(!target)return;const vx=target[0]-n.position.x,vz=target[1]-n.position.z,d=Math.hypot(vx,vz);if(d<1.6){n.userData.idx=(idx+1)%path.length;return;}n.position.x+=vx/d*.55*dt;n.position.z+=vz/d*.55*dt;n.position.y=n.userData.terrain.heightAt(n.position.x,n.position.z);n.rotation.y=Math.atan2(-vx,-vz);const sw=Math.sin(t*.004+i)*.2;n.userData.legs.forEach((l,j)=>l.rotation.x=sw*(j?1:-1));});
      const target=new THREE.Vector3(player.position.x,1.25,player.position.z),offset=new THREE.Vector3(Math.sin(yaw)*5.4,2.25+pitch*2,Math.cos(yaw)*5.4);camera.position.lerp(target.clone().add(offset),1-Math.exp(-6*dt));camera.lookAt(target);
