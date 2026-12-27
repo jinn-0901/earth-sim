@@ -8,12 +8,19 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const xy=(p,o)=>[(p.lon-o[0])*111320*Math.cos(o[1]*Math.PI/180),-(p.lat-o[1])*111320];
 
 function buildingMaterial(i,tags){
- const palette=["#c9c5bc","#b9b8b2","#d0c8bb","#b7bdbb","#b9aaa0","#c8c1b5","#aeb8b6","#d1c9bb","#b8ada0","#d5d0c6"];
- const material=String(tags["building:material"]||"").toLowerCase();
- const tone=tags["building:colour"]||tags.colour;
+ const kind=String(tags.building||"yes").toLowerCase(),material=String(tags["building:material"]||"").toLowerCase();
+ const palettes={
+  house:["#d8c6a8","#c9b59b","#e0d2bd","#bcae9a","#d4c0ad","#c7c9bd"],
+  apartments:["#c4c4bd","#aaaeb0","#c9b9a5","#b7c3c1","#d0c9bd","#aeb8bd"],
+  commercial:["#aeb8b8","#c5b9a7","#8f9fa1","#c9c8bd","#b6aaa0","#d0c8b8"],
+  industrial:["#9da6a2","#b1b4ac","#858f8d","#c0b8a8"],
+  civic:["#d1c6ad","#b9b4a8","#c6c8c1","#aeb8b2"]
+ };
+ const category=/apartments|residential|dormitory|terrace/.test(kind)?"apartments":/industrial|warehouse|factory|hangar/.test(kind)?"industrial":/school|hospital|public|church|civic|government|university/.test(kind)?"civic":/commercial|retail|office|hotel|supermarket/.test(kind)?"commercial":"house";
+ const palette=palettes[category],tone=tags["building:colour"]||tags.colour;
  const materialColor=material.includes("brick")?"#a97861":material.includes("concrete")?"#b9b8b2":material.includes("wood")?"#a98664":material.includes("glass")?"#82999a":material.includes("stone")?"#b7b0a2":null;
  const color=tone&&/^#[0-9a-f]{3,8}$/i.test(tone)?tone:(materialColor||palette[(i*7+Math.floor(i/3))%palette.length]);
- return new THREE.MeshStandardMaterial({color,roughness:.9,metalness:.015,side:THREE.DoubleSide});
+ return new THREE.MeshStandardMaterial({color,roughness:category==="commercial"?.68:.9,metalness:category==="commercial"?.08:.015,side:THREE.DoubleSide});
 }
 function ribbon(scene,pts,width,y,color,terrain=null){
  if(pts.length<2)return;
@@ -80,17 +87,31 @@ function addBuilding(scene,w,o,i,obstacles,terrain){
  const area=pts.reduce((s,p,j)=>{const q=pts[(j+1)%pts.length];return s+p[0]*q[1]-q[0]*p[1];},0)/2;
  if(!Number.isFinite(area)||Math.abs(area)<12||Math.abs(area)>30000)return;
  obstacles.push(pts);
- const tags=w.tags||{},levels=Number(tags["building:levels"]),tagHeight=parseFloat(tags.height);
- const height=clamp(Number.isFinite(tagHeight)&&tagHeight>3?tagHeight:(Number.isFinite(levels)&&levels>0?clamp(levels,1,30)*3.05:(2+(i%4))*3.05),4,90);
+ const tags=w.tags||{},kind=String(tags.building||"yes").toLowerCase(),levels=Number(tags["building:levels"]),tagHeight=parseFloat(tags.height);
+ const category=/apartments|residential|dormitory|terrace/.test(kind)?"apartments":/industrial|warehouse|factory|hangar/.test(kind)?"industrial":/school|hospital|public|church|civic|government|university/.test(kind)?"civic":/commercial|retail|office|hotel|supermarket/.test(kind)?"commercial":"house";
+ const fallbackLevels=category==="house"?1+(i%2):category==="apartments"?4+(i%7):category==="industrial"?1+(i%2):category==="civic"?2+(i%4):2+(i%5);
+ const height=clamp(Number.isFinite(tagHeight)&&tagHeight>3?tagHeight:(Number.isFinite(levels)&&levels>0?clamp(levels,1,30)*3.05:fallbackLevels*3.05),category==="house"?3.5:4,90);
  const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));shape.closePath();
  const wallGeo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
  wallGeo.rotateX(-Math.PI/2);wallGeo.computeVertexNormals();
  const center=pts.reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);
  const baseY=terrain.heightAt(center[0],center[1]);const wall=new THREE.Mesh(wallGeo,buildingMaterial(i,tags));wall.position.y=baseY+.025;scene.add(wall);
- const roofColor=tags["roof:colour"]||tags["building:colour"]||["#77766e","#8b8175","#696e6b","#9a9284"][(i*3)%4];
+ const roofColor=tags["roof:colour"]||tags["building:colour"]||["#77766e","#8b8175","#696e6b","#9a9284","#9b6654"][(i*3)%5];
  const roofGeo=new THREE.ShapeGeometry(shape);roofGeo.rotateX(-Math.PI/2);
  const roof=new THREE.Mesh(roofGeo,new THREE.MeshStandardMaterial({color:roofColor,roughness:.96,side:THREE.DoubleSide}));
  roof.position.y=baseY+height+.035;scene.add(roof);
+ const bounds=pts.reduce((b,p)=>({minX:Math.min(b.minX,p[0]),maxX:Math.max(b.maxX,p[0]),minZ:Math.min(b.minZ,p[1]),maxZ:Math.max(b.maxZ,p[1])}),{minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity});
+ const bw=bounds.maxX-bounds.minX,bz=bounds.maxZ-bounds.minZ;
+ if(category==="house"&&height<9&&Math.min(bw,bz)>5){
+  const ridge=new THREE.Mesh(new THREE.ConeGeometry(1,1,4),new THREE.MeshStandardMaterial({color:tags["roof:colour"]||["#76594a","#8a6250","#686b61","#9b765d"][i%4],roughness:.92}));
+  ridge.rotation.y=Math.PI/4;ridge.scale.set(bw*.56,Math.max(2.2,Math.min(bw,bz)*.34),bz*.56);ridge.position.set((bounds.minX+bounds.maxX)/2,baseY+height+ridge.scale.y*.38,(bounds.minZ+bounds.maxZ)/2);scene.add(ridge);
+  if(i%3===0){const chimney=new THREE.Mesh(new THREE.BoxGeometry(.65,1.8,.65),new THREE.MeshStandardMaterial({color:"#986b58",roughness:1}));chimney.position.set(bounds.maxX-bw*.22,baseY+height+.8,bounds.minZ+bz*.24);scene.add(chimney);}
+ }else if(category==="industrial"){
+  const count=Math.max(1,Math.min(4,Math.floor(bw/12)));
+  for(let k=0;k<count;k++){const unit=new THREE.Mesh(new THREE.BoxGeometry(2.8,.9,2.2),new THREE.MeshStandardMaterial({color:"#777f7b",roughness:.85}));unit.position.set(bounds.minX+bw*(k+1)/(count+1),baseY+height+.48,bounds.minZ+bz*.5);scene.add(unit);}
+ }else if(category==="commercial"||category==="civic"){
+  const unit=new THREE.Mesh(new THREE.BoxGeometry(Math.min(5,bw*.24),1.2,Math.min(4,bz*.22)),new THREE.MeshStandardMaterial({color:"#737c7b",roughness:.82}));unit.position.set(bounds.minX+bw*.68,baseY+height+.62,bounds.minZ+bz*.62);scene.add(unit);
+ }
  const glassColors=["#344f59","#536b70","#728286","#425c66","#899797"];
  const glass=new THREE.MeshStandardMaterial({color:glassColors[(i*7)%glassColors.length],roughness:.24,metalness:.18,side:THREE.DoubleSide});
  const frame=new THREE.MeshStandardMaterial({color:String(tags["building:material"]||"").includes("brick")?"#8d8174":"#d0c9bd",roughness:.8});
@@ -121,6 +142,12 @@ function addBuilding(scene,w,o,i,obstacles,terrain){
    dummy.position.set(v.x,v.y-v.h/2-.04,v.z);dummy.scale.set(v.w+.12,1,1);dummy.updateMatrix();sills.setMatrixAt(n,dummy.matrix);
   });
   windows.instanceMatrix.needsUpdate=true;sills.instanceMatrix.needsUpdate=true;scene.add(windows,sills);
+  if(category==="apartments"||category==="commercial"){
+   const balconyMat=new THREE.MeshStandardMaterial({color:"#777e7b",roughness:.72,metalness:.18}),balconyGeo=new THREE.BoxGeometry(1,.12,.62),railGeo=new THREE.BoxGeometry(1,.48,.055);
+   const selected=placements.filter((v,n)=>n%3===0&&v.y<baseY+height-2),balconies=new THREE.InstancedMesh(balconyGeo,balconyMat,selected.length),rails=new THREE.InstancedMesh(railGeo,frame,selected.length);
+   selected.forEach((v,n)=>{dummy.position.set(v.x+Math.sin(v.angle)*.42,v.y-v.h*.15,v.z+Math.cos(v.angle)*.42);dummy.rotation.set(0,v.angle,0);dummy.scale.set(v.w*.92,1,1);dummy.updateMatrix();balconies.setMatrixAt(n,dummy.matrix);dummy.position.set(v.x+Math.sin(v.angle)*.72,v.y+.15,v.z+Math.cos(v.angle)*.72);dummy.scale.set(v.w*.92,1,1);dummy.updateMatrix();rails.setMatrixAt(n,dummy.matrix);});
+   if(selected.length){balconies.instanceMatrix.needsUpdate=true;rails.instanceMatrix.needsUpdate=true;scene.add(balconies,rails);}
+  }
  }
 }
 
