@@ -25,6 +25,7 @@ export default function RealCityView({ city, district, onStatus }) {
   const hostRef = useRef(null);
   const mapRef = useRef(null);
   const keysRef = useRef({});
+  const initialLocationRef = useRef({ city, district });
 
   useEffect(() => {
     const maplibre = window.maplibregl;
@@ -33,7 +34,8 @@ export default function RealCityView({ city, district, onStatus }) {
       return undefined;
     }
 
-    const [longitude, latitude] = LOCATIONS[city]?.[district] || LOCATIONS["서울"]["성수동"];
+    const initialLocation = initialLocationRef.current;
+    const [longitude, latitude] = LOCATIONS[initialLocation.city]?.[initialLocation.district] || LOCATIONS["서울"]["성수동"];
     const map = new maplibre.Map({
       container: hostRef.current,
       style: "https://tiles.openfreemap.org/styles/liberty",
@@ -79,7 +81,7 @@ export default function RealCityView({ city, district, onStatus }) {
           }
         }, labelLayer?.id);
       }
-      onStatus(city + " " + district + " 지도 로딩 완료");
+      onStatus(initialLocation.city + " " + initialLocation.district + " 지도 로딩 완료");
     });
 
     map.on("error", (event) => {
