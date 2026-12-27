@@ -3,6 +3,10 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "ProceduralMeshComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "EarthSimCityActor.generated.h"
 
 UCLASS()
@@ -36,7 +40,7 @@ protected:
 
 private:
     UPROPERTY(VisibleAnywhere)
-    TObjectPtr<UProceduralMeshComponent> CityMesh;
+    TObjectPtr<UProceduralMeshComponent> CityMesh;\n\n    UPROPERTY() TObjectPtr<UDirectionalLightComponent> SunLight;\n    UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;\n    UPROPERTY() TObjectPtr<USkyAtmosphereComponent> SkyAtmosphere;\n    UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> HeightFog;
 
     int32 NextSection = 0;
     void RequestOpenStreetMap();
