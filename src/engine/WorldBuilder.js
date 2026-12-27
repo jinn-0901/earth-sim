@@ -258,48 +258,95 @@ function addTrees(scene, roads, parks, buildings) {
       place(p[0] - dz / len * offset * side, p[1] + dx / len * offset * side, .8 + seeded(r * 100 + i) * .45, (r + i) % 4);
     });
   });
-  trunks.count = ti; trunks.instanceMatrix.needsUpdate = true; treeGroup.add(trunks);
-  crowns.forEach((m, i) => { m.count = ci[i]; m.instanceMatrix.needsUpdate = true; treeGroup.add(m); });
+  trunks.count = ti; trunks.instanceMatrix.needsUpdate = true; trunks.castShadow = true; treeGroup.add(trunks);
+  crowns.forEach((m, i) => { m.count = ci[i]; m.instanceMatrix.needsUpdate = true; m.castShadow = true; treeGroup.add(m); });
 }
 
 
-function makeCar(color) {
+function makeCar(color, variant = 0) {
   const car = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: .38, metalness: .24 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: "#263b43", roughness: .16, metalness: .22, clearcoat: 1 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: "#171a1b", roughness: .98 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.05,.68,4.15), bodyMat);
-  body.position.y=.72; body.castShadow=true; car.add(body);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68,.78,2.15), glassMat);
-  cabin.position.set(0,1.36,-.12); cabin.castShadow=true; car.add(cabin);
-  const bumperMat = new THREE.MeshStandardMaterial({color:"#aeb4b2",metalness:.65,roughness:.38});
+  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: .3, metalness: .32, clearcoat: .85, clearcoatRoughness: .22 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: "#172832", roughness: .12, metalness: .18, clearcoat: 1 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: "#252b2d", roughness: .48, metalness: .62 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: "#141719", roughness: .96 });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: "#aab0b1", roughness: .28, metalness: .85 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: "#fff4d9", emissive: "#fff0c5", emissiveIntensity: 1.25 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: "#a72f2b", emissive: "#b51d18", emissiveIntensity: .55 });
+  const add = (geo, mat, x, y, z, rx=0, ry=0, rz=0) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.rotation.set(rx,ry,rz); m.castShadow = true; car.add(m); return m;
+  };
+  add(new THREE.BoxGeometry(2.02,.48,4.65),bodyMat,0,.72,0);
+  add(new THREE.BoxGeometry(1.94,.22,1.22),bodyMat,0,.98,1.56);
+  add(new THREE.BoxGeometry(1.94,.2,1.05),bodyMat,0,.98,-1.72);
+  add(new THREE.BoxGeometry(1.68,.78,2.18),glassMat,0,1.35,-.12);
+  add(new THREE.BoxGeometry(1.74,.09,2.05),bodyMat,0,1.77,-.12);
+  add(new THREE.BoxGeometry(1.7,.1,2.28),trimMat,0,1.06,-.12);
+  add(new THREE.BoxGeometry(1.74,.07,.08),trimMat,0,1.42,1.0);
+  add(new THREE.BoxGeometry(1.74,.07,.08),trimMat,0,1.42,-1.22);
+  add(new THREE.BoxGeometry(1.18,.24,.075),trimMat,0,.69,2.34);
+  add(new THREE.BoxGeometry(1.52,.055,.045),lampMat,0,.99,2.345);
+  add(new THREE.BoxGeometry(1.68,.055,.045),tailMat,0,.98,-2.345);
+  add(new THREE.BoxGeometry(.48,.14,.035),new THREE.MeshStandardMaterial({color:"#e7e7e0",roughness:.6}),0,.56,2.39);
   [-1,1].forEach(side=>{
-    [-1.35,1.35].forEach(z=>{
-      const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.2,12),tireMat);
-      wheel.rotation.z=Math.PI/2;wheel.position.set(side*.99,.39,z);car.add(wheel);
+    add(new THREE.BoxGeometry(.18,.12,.22),bodyMat,side*.91,1.27,.72);
+    [-1.36,1.36].forEach(z=>{
+      add(new THREE.CylinderGeometry(.37,.37,.19,16),tireMat,side*.99,.39,z,0,0,Math.PI/2);
+      add(new THREE.CylinderGeometry(.19,.19,.198,12),wheelMat,side*1.0,.39,z,0,0,Math.PI/2);
     });
   });
-  const headMat = new THREE.MeshStandardMaterial({color:"#fff0c8",emissive:"#ffe3a0",emissiveIntensity:1.2});
-  [-.68,.68].forEach(x=>{
-    const lamp=new THREE.Mesh(new THREE.BoxGeometry(.38,.18,.08),headMat);
-    lamp.position.set(x,.83,2.1);car.add(lamp);
-  });
-  const bumper=new THREE.Mesh(new THREE.BoxGeometry(1.9,.16,.12),bumperMat);bumper.position.set(0,.48,2.12);car.add(bumper);
+  add(new THREE.BoxGeometry(1.8,.09,.08),trimMat,0,.46,2.3);
+  add(new THREE.BoxGeometry(1.82,.09,.08),trimMat,0,.46,-2.3);
+  car.userData.vehicleType = variant ? "Korean SUV" : "Korean sedan";
   return car;
+}
+function makeCityBus(color = "#174c82") {
+  const bus = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: .34, metalness: .16, clearcoat: .55 });
+  const dark = new THREE.MeshStandardMaterial({ color: "#20282c", roughness: .5, metalness: .35 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: "#243a46", roughness: .14, metalness: .18, clearcoat: 1 });
+  const tire = new THREE.MeshStandardMaterial({ color: "#15191b", roughness: .95 });
+  const alloy = new THREE.MeshStandardMaterial({ color: "#aeb5b6", metalness: .82, roughness: .3 });
+  const led = new THREE.MeshStandardMaterial({ color: "#fff1c9", emissive: "#ffe7ae", emissiveIntensity: 1.1 });
+  const red = new THREE.MeshStandardMaterial({ color: "#a72d28", emissive: "#a51b18", emissiveIntensity: .5 });
+  const add = (geo,mat,x,y,z,rx=0,ry=0,rz=0) => { const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;bus.add(m);return m; };
+  add(new THREE.BoxGeometry(2.48,2.72,9.6),bodyMat,0,1.82,0);
+  add(new THREE.BoxGeometry(2.34,1.02,.075),glass,0,2.48,4.84);
+  add(new THREE.BoxGeometry(2.36,.72,.08),glass,0,2.53,-4.84);
+  add(new THREE.BoxGeometry(2.3,.12,9.3),dark,0,.52,0);
+  add(new THREE.BoxGeometry(2.18,.24,9.4),bodyMat,0,3.22,0);
+  for (const side of [-1,1]) {
+    for (let i=0;i<7;i++) add(new THREE.BoxGeometry(.055,.92,.96),glass,side*1.247,2.48,3.55-i*1.08);
+    add(new THREE.BoxGeometry(.07,1.78,.86),dark,side*1.255,1.55,-2.85);
+    for (const axle of [-3.25,3.15]) {
+      add(new THREE.CylinderGeometry(.49,.49,.2,16),tire,side*1.22,.52,axle,0,0,Math.PI/2);
+      add(new THREE.CylinderGeometry(.25,.25,.205,12),alloy,side*1.23,.52,axle,0,0,Math.PI/2);
+    }
+  }
+  add(new THREE.BoxGeometry(1.3,.26,.045),dark,0,3.05,4.91);
+  add(new THREE.BoxGeometry(1.48,.08,.06),led,0,1.15,4.91);
+  add(new THREE.BoxGeometry(1.5,.08,.06),red,0,1.12,-4.91);
+  add(new THREE.BoxGeometry(1.9,.08,.1),dark,0,.72,4.9);
+  add(new THREE.BoxGeometry(1.7,.08,.1),dark,0,.72,-4.9);
+  add(new THREE.BoxGeometry(1.65,.16,1.3),dark,0,3.38,-.4);
+  bus.userData.vehicleType = "Korean low-floor city bus";
+  return bus;
 }
 function addStreetLife(scene, roads, groundHeightAt = () => 0) {
   const life = new THREE.Group(); scene.add(life);
   const cars = [], people = [];
-  const carColors = ["#b9b8ad","#a64f3e","#344b59","#d1b46d","#e0e0d8","#3e5149"];
+  const carColors = ["#d9d9d3","#a64f3e","#344b59","#c7c9c6","#e5e4dc","#303c42","#9d9b91"];
+  const busColors = ["#174c82","#2f8b58","#1c5b9a"];
   const candidates = roads.filter(r => r.width >= 4.5 && r.points.length > 3);
   candidates.forEach((road, index) => {
-    if (index % 3 !== 0 || road.kind === "motorway") return;
-    const car = makeCar(carColors[index % carColors.length]);
+    if (road.kind === "motorway" || road.kind === "trunk") return;
+    const isBus = road.width >= 6.2 && index % 9 === 0;
+    if (!isBus && index % 3 !== 0) return;
+    const vehicle = isBus ? makeCityBus(busColors[Math.floor(index / 9) % busColors.length]) : makeCar(carColors[index % carColors.length], index % 4 === 0 ? 1 : 0);
     const route = road.points;
     const segment = Math.min(route.length - 2, Math.floor(seeded(index + 19) * (route.length - 1)));
-    car.position.set(route[segment][0], groundHeightAt(route[segment][0], route[segment][1]) + .12, route[segment][1]);
-    life.add(car);
-    cars.push({ mesh: car, route, segment, t: seeded(index + 43), speed: 2.4 + seeded(index + 67) * 2.1, direction: index % 2 ? 1 : -1 });
+    vehicle.position.set(route[segment][0], groundHeightAt(route[segment][0], route[segment][1]) + (isBus ? 0 : .12), route[segment][1]);
+    life.add(vehicle);
+    cars.push({ mesh: vehicle, route, segment, t: seeded(index + 43), speed: (isBus ? 3.1 : 4.2) + seeded(index + 67) * (isBus ? 1.2 : 2.4), direction: index % 2 ? 1 : -1 });
   });
   const skinMats = ["#bd9477","#d3ad8d","#8d654d"].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9}));
   const coatMats = ["#596e70","#9b6d52","#555c68","#8b8a70"].map(color=>new THREE.MeshStandardMaterial({color,roughness:.94}));
@@ -329,7 +376,8 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0) {
   });
   const lamps = new THREE.Group();
   const poleMat=new THREE.MeshStandardMaterial({color:"#424a47",metalness:.55,roughness:.55});
-  const lampMat=new THREE.MeshStandardMaterial({color:"#f4e5bd",emissive:"#e8d39c",emissiveIntensity:.55});
+  const lampMat=new THREE.MeshStandardMaterial({color:"#f4e5bd",emissive:"#e8d39c",emissiveIntensity:.02});
+  lampMat.userData.nightGlow = true;
   candidates.forEach((road,ri)=>{
     if(ri%4!==0)return;
     road.points.forEach((p,i)=>{
@@ -341,6 +389,12 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0) {
       const pole=new THREE.Mesh(new THREE.CylinderGeometry(.045,.07,5.4,7),poleMat);pole.position.set(x,gy+2.7,z);pole.castShadow=true;lamps.add(pole);
       const arm=new THREE.Mesh(new THREE.BoxGeometry(.8,.07,.07),poleMat);arm.position.set(x+side*.34,gy+5.2,z);lamps.add(arm);
       const light=new THREE.Mesh(new THREE.BoxGeometry(.42,.12,.2),lampMat);light.position.set(x+side*.68,gy+5.1,z);lamps.add(light);
+      if (ri % 8 === 0 && i % 18 === 0) {
+        const pool = new THREE.PointLight(0xffd9a1, 0, 16, 2);
+        pool.position.set(x+side*.68, gy+4.9, z);
+        pool.userData.nightOnly = true; pool.userData.nightIntensity = 2.1;
+        lamps.add(pool);
+      }
     });
   });
   life.add(lamps);
@@ -366,6 +420,65 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0) {
 }
 
 
+
+function addRailTransit(scene, elements, origin, groundHeightAt = () => 0) {
+  const routes = (elements || []).filter(e =>
+    e.type === "way" && ["subway","rail","light_rail","tram"].includes(e.tags?.railway) &&
+    e.tags?.tunnel !== "yes" && e.tags?.covered !== "yes" && (e.geometry || []).length > 3
+  ).slice(0, 8);
+  const group = new THREE.Group(); scene.add(group);
+  const trains = [];
+  const railMaterial = new THREE.LineBasicMaterial({ color: "#555d60", transparent: true, opacity: .9 });
+  const sleeperMaterial = new THREE.MeshStandardMaterial({ color: "#4a4b48", roughness: .95 });
+  routes.forEach((way, index) => {
+    const points = way.geometry.map(p => toLocal(p, origin));
+    if (points.length < 4) return;
+    const bridge = way.tags?.bridge === "yes";
+    const railY = points.map(p => groundHeightAt(p[0],p[1]) + (bridge ? 5.2 : .18));
+    const rails = [ -0.72, 0.72 ].map(offset => {
+      const verts = [];
+      points.forEach((p,i) => {
+        const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
+        const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
+        verts.push(p[0]-dz/len*offset,railY[i],p[1]+dx/len*offset);
+      });
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(verts.map(v=>new THREE.Vector3(...v))),railMaterial);
+      group.add(line); return line;
+    });
+    if (index % 2 === 0 && points.length > 8) {
+      const train = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.75,3.05,18),new THREE.MeshStandardMaterial({color:"#d5d9d8",roughness:.34,metalness:.28,clearcoat:.5}));
+      body.position.y=1.9;body.castShadow=true;train.add(body);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.79,.32,17.8),new THREE.MeshStandardMaterial({color:index%4===0?"#176b9c":"#247b68",roughness:.5,metalness:.12}));
+      stripe.position.y=1.28;train.add(stripe);
+      const glass = new THREE.MeshStandardMaterial({color:"#20343e",roughness:.16,metalness:.2,clearcoat:1});
+      for(const side of [-1,1]) for(let n=0;n<6;n++){
+        const window=new THREE.Mesh(new THREE.BoxGeometry(.045,1.02,1.72),glass);
+        window.position.set(side*1.38,2.08,6.7-n*2.42);train.add(window);
+      }
+      const frontGlass=new THREE.Mesh(new THREE.BoxGeometry(2.1,1.02,.06),glass);
+      frontGlass.position.set(0,2.55,9.04);train.add(frontGlass);
+      const headlight=new THREE.Mesh(new THREE.BoxGeometry(.28,.16,.05),new THREE.MeshStandardMaterial({color:"#fff1ce",emissive:"#ffe4a9",emissiveIntensity:1.2}));
+      headlight.position.set(-.88,.95,9.05);train.add(headlight);
+      const headlight2=headlight.clone();headlight2.position.x=.88;train.add(headlight2);
+      group.add(train);
+      trains.push({mesh:train,points,segment:Math.floor(seeded(index+11)*(points.length-1)),t:seeded(index+21),speed:9+seeded(index+31)*4,bridge});
+    }
+  });
+  return {
+    count: trains.length,
+    update(dt) {
+      trains.forEach(train=>{
+        train.t += dt*train.speed/Math.max(1,train.points.length*2.4);
+        if(train.t>=1){train.t=0;train.segment=(train.segment+1)%(train.points.length-1);}
+        const a=train.points[train.segment],b=train.points[train.segment+1];if(!a||!b)return;
+        const x=a[0]+(b[0]-a[0])*train.t,z=a[1]+(b[1]-a[1])*train.t;
+        train.mesh.position.set(x,groundHeightAt(x,z)+(train.bridge?5.2:.18),z);
+        train.mesh.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);
+      });
+    }
+  };
+}
 
 function addOSMStreetObjects(scene,elements,origin,groundHeightAt=()=>0){
   const objects={tree:[],lamp:[],signal:[]};
@@ -432,7 +545,7 @@ function addTransitFeatures(scene,elements,origin,groundHeightAt=()=>0){
 export async function buildCity(scene, location, signal, status) {
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
-  const query = `[out:json][timeout:45];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox});way["railway"~"station|halt|tram_stop"](${bbox});node["railway"~"subway_entrance|station|halt"](${bbox});node["natural"="tree"](${bbox});node["public_transport"="station"](${bbox});node["highway"~"street_lamp|bus_stop|traffic_signals"](${bbox});node["amenity"="bus_station"](${bbox}););out body geom;`;
+  const query = `[out:json][timeout:45];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox});way["railway"~"station|halt|tram_stop|subway|rail|light_rail|tram"](${bbox});node["railway"~"subway_entrance|station|halt"](${bbox});node["natural"="tree"](${bbox});node["public_transport"="station"](${bbox});node["highway"~"street_lamp|bus_stop|traffic_signals"](${bbox});node["amenity"="bus_station"](${bbox}););out body geom;`;
   const isSeoul = location.lat >= 36.86 && location.lat <= 38.32 && location.lon >= 126.23 && location.lon <= 127.86;
   let data;
   let seoulMap = null;
@@ -453,8 +566,10 @@ export async function buildCity(scene, location, signal, status) {
         kind: w.tags.highway
       })).filter(r => r.points.length >= 2 && !["footway", "path", "pedestrian", "cycleway"].includes(r.kind));
       const transitCount=addTransitFeatures(scene,data?.elements||[],location,seoulMap.groundHeightAt);
-      const simulation = addStreetLife(scene, roads, seoulMap.groundHeightAt);
-      return { ...seoulMap, roads, simulation, transitCount, roadCount: roads.length };
+      const trafficSimulation = addStreetLife(scene, roads, seoulMap.groundHeightAt);
+      const railSimulation = addRailTransit(scene,data?.elements||[],location,seoulMap.groundHeightAt);
+      const simulation = { update(dt,time) { trafficSimulation.update(dt,time); railSimulation.update(dt); } };
+      return { ...seoulMap, roads, simulation, transitCount: transitCount + railSimulation.count, roadCount: roads.length };
     }
   }
   if (!data) {
@@ -495,13 +610,33 @@ export async function buildCity(scene, location, signal, status) {
   floor.position.y = -.05;
   ground.add(floor);
   const terrainInfo = { hasElevation: false };
-  const simulation = addStreetLife(scene, roads);
+  const trafficSimulation = addStreetLife(scene, roads);
+  const railSimulation = addRailTransit(scene,data.elements||[],location);
+  const simulation = { update(dt,time) { trafficSimulation.update(dt,time); railSimulation.update(dt); } };
   const water = ways.filter(w => w.tags?.natural === "water" || w.tags?.water || w.tags?.waterway);
   water.slice(0, 100).forEach(w => {
     const pts = (w.geometry || []).map(p => toLocal(p, location));
     if (pts.length < 3) return;
-    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shapeFrom(pts)), new THREE.MeshPhysicalMaterial({ color: "#477f91", roughness: .22, metalness: .12, transparent: true, opacity: .94, side: THREE.DoubleSide }));
+    const waterMaterial = new THREE.MeshPhysicalMaterial({ color: "#477f91", roughness: .2, metalness: .12, clearcoat: .9, clearcoatRoughness: .16, transparent: true, opacity: .96, side: THREE.DoubleSide });
+    waterMaterial.userData.animatedWater = true;
+    waterMaterial.onBeforeCompile = shader => {
+      shader.uniforms.uTime = { value: 0 };
+      shader.vertexShader = "uniform float uTime;\\n" + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
+        #include <begin_vertex>
+        transformed.z += sin(position.x * .075 + uTime * 1.2) * .055 + cos(position.y * .12 - uTime * .8) * .03;
+      `);
+      shader.fragmentShader = "uniform float uTime;\\n" + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `
+        #include <color_fragment>
+        float glint = sin(vViewPosition.x * .13 + uTime) * cos(vViewPosition.y * .16 - uTime * 1.2);
+        diffuseColor.rgb *= .97 + glint * .045;
+      `);
+      waterMaterial.userData.waterShader = shader;
+    };
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shapeFrom(pts)), waterMaterial);
     mesh.rotation.x = -Math.PI / 2; mesh.position.y = .035; scene.add(mesh);
+    scene.userData.waterMaterials ||= []; scene.userData.waterMaterials.push(waterMaterial);
   });
   return { roads, buildings, simulation, terrainInfo, transitCount, buildingCount: Math.min(buildingData.length, 1000), roadCount: roads.length, parkCount: parks.children.length, ground, parks, architecture };
 }

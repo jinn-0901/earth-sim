@@ -23,9 +23,10 @@ const inside = ([x, z], poly) => poly.reduce((hit, a, i) => {
 function sign(text) {
   const c = document.createElement("canvas"); c.width = 512; c.height = 112;
   const g = c.getContext("2d");
-  g.fillStyle = "#14202b"; g.fillRect(0, 0, 512, 112);
-  g.fillStyle = "#fff3d0"; g.font = "bold 58px sans-serif";
-  g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 256, 58, 490);
+  g.fillStyle = "#1b2428e8"; g.fillRect(7, 15, 498, 82);
+  g.strokeStyle = "#c7bda6aa"; g.lineWidth = 2; g.strokeRect(8, 16, 496, 80);
+  g.fillStyle = "#e8e4d9"; g.font = "500 43px 'Noto Sans KR', sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 256, 57, 470);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(4, .88), new THREE.MeshBasicMaterial({ map }));
 }
@@ -106,8 +107,13 @@ export function applyRealWorld(scene, location, city, signal, onStatus) {
     .then(shops => { if (!signal.aborted) placeShops(scene, location, shops, city.buildings); })
     .catch(e => { if (!signal.aborted) onStatus?.(e.message); });
 
+  let waterClock = 0;
   return {
     update(dt, camera) {
+      waterClock += dt;
+      (scene.userData.waterMaterials || []).forEach(material => {
+        if (material.userData?.waterShader) material.userData.waterShader.uniforms.uTime.value = waterClock;
+      });
       if (!drops.visible) return;
       for (let i = 1; i < pos.length; i += 3) { pos[i] -= fall * dt; if (pos[i] < 0) pos[i] += 30; }
       geo.attributes.position.needsUpdate = true;

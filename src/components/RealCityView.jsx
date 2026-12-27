@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { Sky } from "three/addons/objects/Sky.js";
 import { buildCity } from "../engine/WorldBuilder";
 import { applyRealWorld } from "../engine/RealWorld";
 
@@ -30,15 +31,34 @@ export default function RealCityView({ location, onStatus }) {
     const abort=new AbortController();
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#b9c8ce"); scene.fog=new THREE.FogExp2("#b9c8ce",.00135);
-      camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,2400);
+      camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,5200);
       renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power",alpha:false,depth:true,stencil:false});
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1)); renderer.setSize(el.clientWidth,el.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.08;
-      renderer.shadowMap.enabled=false; renderer.shadowMap.type=THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
-      const hemi=new THREE.HemisphereLight(0xd7e2e5,0x68645b,1.55);scene.add(hemi);
-      const sun=new THREE.DirectionalLight(0xfff0d8,1.15);sun.position.set(-180,260,110);sun.castShadow=true;
-      sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-420;sun.shadow.camera.right=420;sun.shadow.camera.top=420;sun.shadow.camera.bottom=-420;sun.shadow.camera.far=900;sun.shadow.bias=-.00015;scene.add(sun);
-      const fill=new THREE.DirectionalLight(0xc0d0d4,0.28);fill.position.set(140,80,-160);scene.add(fill);
+      renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
+      const sky = new Sky();
+      sky.name = "real-atmosphere-sky"; sky.scale.setScalar(4200);
+      sky.material.uniforms.turbidity.value = 3.2;
+      sky.material.uniforms.rayleigh.value = 2.4;
+      sky.material.uniforms.mieCoefficient.value = .0045;
+      sky.material.uniforms.mieDirectionalG.value = .82;
+      scene.add(sky);
+      const starPositions = new Float32Array(900 * 3);
+      for (let i = 0; i < 900; i++) {
+        const azimuth = Math.random() * Math.PI * 2, elevation = .08 + Math.random() * 1.42, radius = 3900;
+        starPositions[i * 3] = Math.cos(azimuth) * Math.cos(elevation) * radius;
+        starPositions[i * 3 + 1] = Math.sin(elevation) * radius;
+        starPositions[i * 3 + 2] = Math.sin(azimuth) * Math.cos(elevation) * radius;
+      }
+      const starGeometry = new THREE.BufferGeometry();
+      starGeometry.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+      const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: "#dce8ff", size: 2.2, sizeAttenuation: false, transparent: true, opacity: .72, depthWrite: false }));
+      stars.name = "night-sky-stars"; stars.visible = false; scene.add(stars);
+      const hemi=new THREE.HemisphereLight(0xd7e2e5,0x514b43,1.35);scene.add(hemi);
+      const sun=new THREE.DirectionalLight(0xfff0d8,2.1);sun.name="world-sun";sun.position.set(-180,260,110);sun.castShadow=true;
+      sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-145;sun.shadow.camera.right=145;sun.shadow.camera.top=145;sun.shadow.camera.bottom=-145;sun.shadow.camera.near=.5;sun.shadow.camera.far=520;sun.shadow.bias=-.00012;sun.shadow.normalBias=.035;sun.shadow.radius=3;sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
+      const fill=new THREE.DirectionalLight(0xc0d0d4,0.22);fill.position.set(140,80,-160);scene.add(fill);
+      scene.userData.worldSky = sky; scene.userData.worldStars = stars; scene.userData.worldSun = sun;
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
