@@ -49,7 +49,7 @@ function addBuilding(scene,w,o,i,creditBox,signal){
  const roofGeo=new THREE.ShapeGeometry(shape);roofGeo.rotateX(-Math.PI/2);
  const roof=new THREE.Mesh(roofGeo,new THREE.MeshStandardMaterial({color:"#aaa69d",roughness:.96,side:THREE.DoubleSide}));
  roof.position.y=height+.04;scene.add(roof);
- addCommonsFacade(scene,w,pts,height,i,creditBox,signal);
+ addCommonsFacade(scene,w,pts,height,creditBox,signal);
  const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length,cz=pts.reduce((s,p)=>s+p[1],0)/pts.length;
  const glass=new THREE.MeshStandardMaterial({color:["#60777b","#788b8d","#52656a","#929b96","#566c72","#a5aaa2"][(i*3)%6],roughness:.48,metalness:.08,side:THREE.DoubleSide});
  const floors=Math.max(1,Math.min(18,Math.floor((height-.8)/3.15)));
@@ -70,7 +70,7 @@ function addBuilding(scene,w,o,i,creditBox,signal){
   }
  }
 }
-async function addCommonsFacade(scene,w,pts,height,i,creditBox,signal){
+async function addCommonsFacade(scene,w,pts,height,creditBox,signal){
  const raw=w.tags?.wikimedia_commons;
  if(!raw)return;
  const file=raw.startsWith("File:")?raw:raw.startsWith("Category:")?null:"File:"+raw;
