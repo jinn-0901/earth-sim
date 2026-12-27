@@ -1,6 +1,8 @@
 #include "EarthSimCityActor.h"
 
 #include "HttpModule.h"
+#include "GenericPlatform/GenericPlatformHttp.h"
+#include "Async/Async.h"
 #include "Interfaces/IHttpResponse.h"
 #include "Json.h"
 #include "JsonUtilities.h"
@@ -28,7 +30,7 @@ FVector AEarthSimCityActor::ToWorld(double Lat, double Lon) const
 {
     const double X = (Lon - Longitude) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(Latitude));
     const double Y = (Lat - Latitude) * 111320.0;
-    return FVector(X, Y, 0.0);
+    return FVector(X * 100.0, Y * 100.0, 0.0);
 }
 
 UMaterialInterface* AEarthSimCityActor::ResolveMaterial(UMaterialInterface* Preferred) const
@@ -38,7 +40,7 @@ UMaterialInterface* AEarthSimCityActor::ResolveMaterial(UMaterialInterface* Pref
 
 void AEarthSimCityActor::AddGround()
 {
-    const float Half = WorldRadiusMeters;
+    const float Half = WorldRadiusMeters * 100.0f;
     TArray<FVector> Vertices = {
         FVector(-Half, -Half, -8), FVector(Half, -Half, -8),
         FVector(Half, Half, -8), FVector(-Half, Half, -8)
@@ -130,7 +132,7 @@ void AEarthSimCityActor::BuildFromOverpass(const TSharedPtr<FJsonObject>& Root)
                 if (Tags->TryGetNumberField(TEXT("building:levels"), Levels)) Height = Levels * 3.1;
             }
             if (Height <= 0.0) Height = BuildingType.Contains(TEXT("apartments")) ? 18.0 : 8.0;
-            AddBuilding(Points, FMath::Clamp(static_cast<float>(Height), 3.5f, 120.0f));
+            AddBuilding(Points, FMath::Clamp(static_cast<float>(Height), 3.5f, 120.0f) * 100.0f);
             continue;
         }
 
@@ -143,7 +145,7 @@ void AEarthSimCityActor::BuildFromOverpass(const TSharedPtr<FJsonObject>& Root)
             else if (Highway == TEXT("secondary")) Width = 8.0f;
             else if (Highway == TEXT("service")) Width = 4.0f;
             else if (Highway == TEXT("footway") || Highway == TEXT("path")) Width = 2.0f;
-            AddRoad(Points, Width);
+            AddRoad(Points, Width * 100.0f);
         }
     }
 }
@@ -172,7 +174,7 @@ void AEarthSimCityActor::AddBuilding(const TArray<FVector2D>& Polygon, float Hei
         Vertices.Add(FVector(B.X, B.Y, 0));
         Vertices.Add(FVector(B.X, B.Y, HeightMeters));
         Vertices.Add(FVector(A.X, A.Y, HeightMeters));
-        Triangles.Append({Base, Base+1, Base+2, Base, Base+2, Base+3});
+        Triangles.Add(Base); Triangles.Add(Base+1); Triangles.Add(Base+2);\n        Triangles.Add(Base); Triangles.Add(Base+2); Triangles.Add(Base+3);
         UVs.Append({FVector2D(0,0), FVector2D(1,0), FVector2D(1,HeightMeters/3.0f), FVector2D(0,HeightMeters/3.0f)});
         for (int32 j = 0; j < 4; ++j) Colors.Add(Facade);
     }
@@ -194,7 +196,7 @@ void AEarthSimCityActor::AddBuilding(const TArray<FVector2D>& Polygon, float Hei
     {
         const int32 A = RoofStart + 1 + i;
         const int32 B = RoofStart + 1 + ((i + 1) % Count);
-        Triangles.Append({RoofStart, A, B});
+        Triangles.Add(RoofStart); Triangles.Add(A); Triangles.Add(B);
     }
 
     const int32 Section = NextSection++;
@@ -229,7 +231,7 @@ void AEarthSimCityActor::AddRoad(const TArray<FVector2D>& Points, float WidthMet
         if (i > 0)
         {
             const int32 K = (i - 1) * 2;
-            Triangles.Append({K, K+2, K+1, K+1, K+2, K+3});
+            Triangles.Add(K); Triangles.Add(K+2); Triangles.Add(K+1);\n            Triangles.Add(K+1); Triangles.Add(K+2); Triangles.Add(K+3);
         }
     }
 
