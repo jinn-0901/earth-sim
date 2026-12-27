@@ -225,10 +225,10 @@ function facadeEmissiveTexture(type, variant) {
   const cellW = 512 / cols, cellH = 512 / rows;
   const seed = n => { const x = Math.sin(n * 127.1 + variant * 311.7) * 43758.5453; return x - Math.floor(x); };
   for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
-    if (seed(row * 41 + col * 17 + variant * 7) > (family === "office" ? .62 : .38)) continue;
+    if (seed(row * 41 + col * 17 + variant * 7) > (family === "office" ? .22 : .14)) continue;
     const x = col * cellW + cellW * .17, y = row * cellH + cellH * .15;
     const w = cellW * .66, h = cellH * (family === "office" ? .76 : .62);
-    g.fillStyle = seed(row * 23 + col * 53) > .5 ? "#ffd99a" : "#b9d9f3";
+    g.fillStyle = seed(row * 23 + col * 53) > .18 ? "#d9a96e" : "#c98e55";
     g.fillRect(x, y, w, h);
     g.fillStyle = "#ffffff55"; g.fillRect(x + 2, y + 2, Math.max(1, w * .12), h - 4);
   }
