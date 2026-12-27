@@ -246,8 +246,17 @@ function addArchitecturalGrammar(points, height, type, index, parent) {
   // Roof parapets and a small service core break up otherwise featureless extruded blocks.
   if (width > 7 && depth > 7 && height > 5) {
     const parapetHeight = type === "apartment" ? .72 : .42;
-    const parapet = new THREE.Mesh(new THREE.ExtrudeGeometry(shapeFrom(points), { depth: parapetHeight, bevelEnabled: false }), trim);
-    parapet.rotation.x = -Math.PI / 2; parapet.position.y = height - .02; parent.add(parapet);
+    const parapetGeo = new THREE.BoxGeometry(1, parapetHeight, .2);
+    const parapetMesh = new THREE.InstancedMesh(parapetGeo, trim, points.length);
+    const parapetDummy = new THREE.Object3D();
+    points.forEach((a,i)=>{
+      const b=points[(i+1)%points.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len<1)return;
+      parapetDummy.position.set((a[0]+b[0])/2,height+parapetHeight/2,(a[1]+b[1])/2);
+      parapetDummy.rotation.set(0,-Math.atan2(dz,dx),0);
+      parapetDummy.scale.set(len,1,1);parapetDummy.updateMatrix();parapetMesh.setMatrixAt(i,parapetDummy.matrix);
+    });
+    parapetMesh.instanceMatrix.needsUpdate=true;parapetMesh.castShadow=true;parent.add(parapetMesh);
     if (rng > .28) {
       const unit = new THREE.Mesh(new THREE.BoxGeometry(Math.min(4, width * .22), .9, Math.min(3, depth * .2)),
         new THREE.MeshStandardMaterial({ color: "#777d7d", roughness: .9 }));
