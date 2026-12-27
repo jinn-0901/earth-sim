@@ -292,7 +292,7 @@ async function loadTerrain(scene,origin,latSpan,lonSpan,signal){
  const values=(await response.json()).elevation;if(!Array.isArray(values)||values.length!==169||values.some(v=>!Number.isFinite(v)))throw Error("Invalid elevation grid");
  const minX=-lonSpan*111320*Math.cos(origin[1]*Math.PI/180),maxX=-minX,minZ=-latSpan*111320,maxZ=-minZ,base=values[40],scale=.82;
  const terrain={heightForElevation:e=>(e-base)*scale,heightAt(x,z){
-  const u=clamp((x-minX)/(maxX-minX*12,0,12),v=clamp((z-minZ)/(maxZ-minZ)*12,0,12),x0=Math.floor(u),z0=Math.floor(v),x1=Math.min(12,x0+1),z1=Math.min(12,z0+1),tx=u-x0,tz=v-z0;
+  const u=clamp((x-minX)/(maxX-minX)*12,0,12),v=clamp((z-minZ)/(maxZ-minZ)*12,0,12),x0=Math.floor(u),z0=Math.floor(v),x1=Math.min(12,x0+1),z1=Math.min(12,z0+1),tx=u-x0,tz=v-z0;
   const a=values[z0*13+x0]*(1-tx)+values[z0*13+x1]*tx,b=values[z1*13+x0]*(1-tx)+values[z1*13+x1]*tx;return (a*(1-tz)+b*tz-base)*scale;
  }};
  const n=56,positions=[],indices=[],colors=[];
