@@ -258,45 +258,129 @@ function addPark(way, origin, parks) {
   const shape = shapeFrom(pts), mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide }));
   mesh.rotation.x = -Math.PI / 2; mesh.position.y = .035; parks.add(mesh);
 }
-function addTrees(scene, roads, parks, buildings) {
-  const treeGroup = new THREE.Group(); scene.add(treeGroup);
-  const trunkGeo = new THREE.CylinderGeometry(.13, .2, 2.1, 6);
-  const leafGeo = new THREE.IcosahedronGeometry(1.15, 1);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: "#65513e", roughness: 1 });
-  const leafMats = ["#496d4c", "#587b50", "#71845a", "#3f6849"].map(color => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, 600);
-  const crowns = leafMats.map(m => new THREE.InstancedMesh(leafGeo, m, 150));
-  const dummy = new THREE.Object3D(); let ti = 0, ci = [0, 0, 0, 0];
-  const blocked = p => buildings.some(poly => pointInPolygon(p, poly));
-  const pointInPolygon = (p, poly) => {
-    let inside = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const a = poly[i], b = poly[j];
-      if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+function currentSeason() {
+  const month = new Date().getMonth() + 1;
+  if (month >= 3 && month <= 5) return "spring";
+  if (month >= 6 && month <= 8) return "summer";
+  if (month >= 9 && month <= 11) return "autumn";
+  return "winter";
+}
+function addSeasonalTrees(parent, records, maxTrees = 600) {
+  const season = currentSeason();
+  const branchGeo = new THREE.CylinderGeometry(.035, .085, 1, 5);
+  const trunkGeo = new THREE.CylinderGeometry(.13, .22, 1, 7);
+  const leafGeo = new THREE.IcosahedronGeometry(.72, 1);
+  const flowerGeo = new THREE.SphereGeometry(.105, 7, 6);
+  const bark = new THREE.MeshStandardMaterial({ color: "#594333", roughness: 1 });
+  const leafColors = season === "spring" ? ["#b7c98a", "#d7a6ad", "#f0c9ca"] :
+    season === "autumn" ? ["#b65f32", "#c58a3e", "#8e4937"] :
+    season === "winter" ? [] : ["#315c3d", "#47764a", "#66844c"];
+  const leafMaterials = leafColors.map(color => new THREE.MeshStandardMaterial({ color, roughness: .94 }));
+  const flowerMaterial = new THREE.MeshStandardMaterial({
+    color: season === "spring" ? "#f2dce0" : "#d8a94f",
+    roughness: .72, emissive: season === "spring" ? "#4c202a" : "#30200a",
+    emissiveIntensity: .08
+  });
+  const branches = new THREE.InstancedMesh(branchGeo, bark, maxTrees * 72);
+  const trunks = new THREE.InstancedMesh(trunkGeo, bark, maxTrees);
+  const foliage = leafMaterials.map(m => new THREE.InstancedMesh(leafGeo, m, maxTrees * 14));
+  const blossoms = new THREE.InstancedMesh(flowerGeo, flowerMaterial, maxTrees * 22);
+  const dummy = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0);
+  let branchCount = 0, trunkCount = 0, flowerCount = 0;
+  const leafCounts = leafMaterials.map(() => 0);
+  const addSegment = (a, b, radius) => {
+    if (branchCount >= branches.count) return;
+    const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);
+    const direction = to.clone().sub(from), length = direction.length();
+    if (length < .025) return;
+    dummy.position.copy(from).add(to).multiplyScalar(.5);
+    dummy.quaternion.setFromUnitVectors(up, direction.normalize());
+    dummy.scale.set(radius, length, radius); dummy.updateMatrix();
+    branches.setMatrixAt(branchCount++, dummy.matrix);
+  };
+  records.slice(0, maxTrees).forEach((tree, index) => {
+    const { x, z, y = 0, scale = 1 } = tree;
+    const rand = n => seeded(index * 977 + n * 31 + 9);
+    const height = (4.3 + rand(1) * 1.5) * scale;
+    dummy.position.set(x, y + height / 2, z);
+    dummy.scale.set(scale * .72, height, scale * .72);
+    dummy.rotation.y = rand(2) * Math.PI; dummy.updateMatrix();
+    trunks.setMatrixAt(trunkCount++, dummy.matrix);
+    for (let k = 0; k < 7; k++) {
+      const angle = k * Math.PI * 2 / 7 + rand(3) * .38;
+      const baseY = height * (.36 + rand(k + 4) * .34);
+      const spread = (1.25 + rand(k + 8) * .9) * scale;
+      const tip = [x + Math.cos(angle) * spread, y + height * (.82 + rand(k + 12) * .2), z + Math.sin(angle) * spread];
+      const mid = [x + Math.cos(angle) * spread * .48, y + baseY + (tip[1] - y - baseY) * .58, z + Math.sin(angle) * spread * .48];
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x, y + baseY, z),
+        new THREE.Vector3(x + Math.cos(angle) * spread * .22, y + baseY + .45 * scale, z + Math.sin(angle) * spread * .22),
+        new THREE.Vector3(...mid), new THREE.Vector3(...tip)
+      ], false, "centripetal");
+      const points = curve.getPoints(4);
+      for (let j = 0; j < points.length - 1; j++) addSegment(points[j].toArray(), points[j + 1].toArray(), (.085 - j * .012) * scale);
+      // Short curved twigs give the crown a branching silhouette instead of a single blob.
+      for (let t = 0; t < 2; t++) {
+        const sideAngle = angle + (t ? 1 : -1) * (.55 + rand(k * 5 + t) * .45);
+        const twigEnd = [tip[0] + Math.cos(sideAngle) * .62 * scale, tip[1] + (.18 + rand(k + t + 19) * .35) * scale, tip[2] + Math.sin(sideAngle) * .62 * scale];
+        const twigCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(...mid), new THREE.Vector3(...tip), new THREE.Vector3(...twigEnd)
+        ], false, "centripetal");
+        const twigPoints = twigCurve.getPoints(3);
+        for (let j = 0; j < twigPoints.length - 1; j++) addSegment(twigPoints[j].toArray(), twigPoints[j + 1].toArray(), (.042 - j * .009) * scale);
+      }
+      if (leafMaterials.length) {
+        const leafN = season === "spring" ? 3 : season === "autumn" ? 3 : 2;
+        for (let n = 0; n < leafN; n++) {
+          const matIndex = Math.floor(rand(k * 11 + n + 27) * foliage.length);
+          const mesh = foliage[matIndex], slot = leafCounts[matIndex]++;
+          if (slot >= mesh.count) continue;
+          dummy.position.set(
+            tip[0] + (rand(k * 13 + n + 33) - .5) * .72 * scale,
+            tip[1] + (rand(k * 17 + n + 41) - .35) * .62 * scale,
+            tip[2] + (rand(k * 19 + n + 47) - .5) * .72 * scale
+          );
+          const size = (.62 + rand(k * 23 + n + 51) * .35) * scale;
+          dummy.scale.set(size * 1.05, size * .82, size); dummy.rotation.set(rand(k+n+55), rand(k+n+56)*6, rand(k+n+57)); dummy.updateMatrix();
+          mesh.setMatrixAt(slot, dummy.matrix);
+        }
+      }
+      if (season === "spring") {
+        for (let n = 0; n < 3; n++) {
+          if (flowerCount >= blossoms.count) break;
+          dummy.position.set(
+            tip[0] + (rand(k * 29 + n + 61) - .5) * .72 * scale,
+            tip[1] + (rand(k * 31 + n + 67) - .35) * .55 * scale,
+            tip[2] + (rand(k * 37 + n + 71) - .5) * .72 * scale
+          );
+          const size = (.72 + rand(k+n+73) * .45) * scale;
+          dummy.scale.setScalar(size); dummy.updateMatrix(); blossoms.setMatrixAt(flowerCount++, dummy.matrix);
+        }
+      }
     }
-    return inside;
-  };
-  const place = (x, z, scale, variant) => {
-    if (ti >= 600 || blocked([x, z])) return;
-    const h = 2.1 * scale;
-    dummy.position.set(x, h / 2, z); dummy.scale.setScalar(scale); dummy.updateMatrix(); trunks.setMatrixAt(ti++, dummy.matrix);
-    const mesh = crowns[variant], n = ci[variant]++;
-    if (n < 150) { dummy.position.set(x, h + 1.05 * scale, z); dummy.scale.set(scale, scale * (1.05 + seeded(ti) * .3), scale); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix); }
-  };
+  });
+  branches.count = branchCount; branches.instanceMatrix.needsUpdate = true; branches.castShadow = true; parent.add(branches);
+  trunks.count = trunkCount; trunks.instanceMatrix.needsUpdate = true; trunks.castShadow = true; parent.add(trunks);
+  foliage.forEach((mesh, i) => { mesh.count = leafCounts[i]; mesh.instanceMatrix.needsUpdate = true; mesh.castShadow = true; parent.add(mesh); });
+  blossoms.count = flowerCount; blossoms.instanceMatrix.needsUpdate = true; parent.add(blossoms);
+}
+function addTrees(scene, roads, parks, buildings, mobileQuality = false) {
+  const treeGroup = new THREE.Group(); scene.add(treeGroup);
+  const records = [];
+  const blocked = p => buildings.some(poly => pointInPolygon(p, poly));
   roads.forEach((road, r) => {
     if (road.width > 11 || ["motorway", "trunk", "primary"].includes(road.kind)) return;
     road.points.forEach((p, i) => {
-      if (i % 2) return;
+      if (i % (mobileQuality ? 5 : 2)) return;
       const a = road.points[Math.max(0, i - 1)], b = road.points[Math.min(road.points.length - 1, i + 1)];
       const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
       const side = r % 2 ? 1 : -1, offset = road.width / 2 + 3.8;
-      place(p[0] - dz / len * offset * side, p[1] + dx / len * offset * side, .8 + seeded(r * 100 + i) * .45, (r + i) % 4);
+      const x = p[0] - dz / len * offset * side, z = p[1] + dx / len * offset * side;
+      if (!blocked([x, z])) records.push({ x, z, scale: .82 + seeded(r * 100 + i) * .38, seed: r * 100 + i });
     });
   });
-  trunks.count = ti; trunks.instanceMatrix.needsUpdate = true; trunks.castShadow = true; treeGroup.add(trunks);
-  crowns.forEach((m, i) => { m.count = ci[i]; m.instanceMatrix.needsUpdate = true; m.castShadow = true; treeGroup.add(m); });
+  addSeasonalTrees(treeGroup, records, mobileQuality ? 100 : 420);
 }
-
 
 function makeCar(color, variant = 0) {
   const car = new THREE.Group();
@@ -632,7 +716,7 @@ export async function buildCity(scene, location, signal, status) {
   ways.filter(w => w.tags?.leisure || w.tags?.landuse || w.tags?.natural === "wood").slice(0, 120).forEach(w => addPark(w, location, parks));
   buildingData.slice(0, 1000).forEach((w, i) => addBuilding(w, location, i, buildings, architecture));
   const mappedObjects=addOSMStreetObjects(scene,data.elements||[],location);
-  if(mappedObjects.treeCount<50)addTrees(scene, roads, parks, buildings);
+  if(mappedObjects.treeCount<50)addTrees(scene, roads, parks, buildings, mobileQuality);
   const transitCount=addTransitFeatures(scene,data.elements||[],location);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(2000, 2000),
