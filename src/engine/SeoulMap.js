@@ -750,7 +750,7 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
   const trees=records.filter(p=>p.type===0||p.type===7).slice(0,options.mobileQuality?85:260);
   const lamps=records.filter(p=>p.type===1),signals=records.filter(p=>p.type===2);
   const shelters=records.filter(p=>p.type===3),subways=records.filter(p=>p.type===4);
-  const cars=records.filter(p=>p.type===5),poles=records.filter(p=>p.type===6);
+  const cars=records.filter(p=>p.type===5).slice(0,options.mobileQuality?24:100),poles=records.filter(p=>p.type===6);
   const month=new Date().getMonth()+1;
   const season=month>=3&&month<=5?"spring":month>=6&&month<=8?"summer":month>=9&&month<=11?"autumn":"winter";
   const trunkGeo=new THREE.CylinderGeometry(.13,.22,1,7),branchGeo=new THREE.CylinderGeometry(.035,.08,1,5),crownGeo=new THREE.IcosahedronGeometry(1,1);
@@ -827,7 +827,8 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
   add(cars,new RoundedBoxGeometry(1.82,.48,3.55,3,.16),carBodyMat,(p,d)=>{d.position.set(p.x,p.y+.58*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(cars,new RoundedBoxGeometry(1.46,.68,1.82,3,.2),carGlassMat,(p,d)=>{d.position.set(p.x,p.y+1.08*p.scale,p.z-.08*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(cars,new THREE.BoxGeometry(1.65,.055,.04),new THREE.MeshStandardMaterial({color:"#fff0c5",emissive:"#ffe7b4",emissiveIntensity:.8}),(p,d)=>{d.position.set(p.x,p.y+.76*p.scale,p.z+1.8*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  add(cars,new THREE.CylinderGeometry(.29,.29,.16,16),carWheelMat,(p,d)=>{d.position.set(p.x,p.y+.3*p.scale,p.z);d.rotation.set(0,p.angle,Math.PI/2);d.scale.setScalar(p.scale);});
+  const wheelRecords=cars.flatMap(p=>[-1,1].flatMap(side=>[-1,1].map(axle=>({...p,wx:side*.91*p.scale,wz:axle*1.18*p.scale}))));
+  add(wheelRecords,new THREE.CylinderGeometry(.29,.29,.16,16),carWheelMat,(p,d)=>{d.position.set(p.x+p.wx,p.y+.3*p.scale,p.z+p.wz);d.rotation.set(0,p.angle,Math.PI/2);d.scale.setScalar(p.scale);});
   add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
 }
