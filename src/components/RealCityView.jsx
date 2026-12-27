@@ -64,9 +64,6 @@ function person(scene,i,player=false){
  }
  g.userData={arms,legs};scene.add(g);return g;
 }
-function inPoly(p,poly){
- let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;}return inside;
-}
 export default function RealCityView({location,onStatus}){
  const host=useRef(null),move=useRef({x:0,y:0}),joystick=useRef(null);
  useEffect(()=>{
