@@ -133,7 +133,8 @@ export default function RealCityView({location,onStatus}){
    renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
    scene.add(new THREE.HemisphereLight(0xf4f8ff,0x81796b,2.5));const sun=new THREE.DirectionalLight(0xfff4df,2.6);sun.position.set(-80,120,60);scene.add(sun);
    const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshBasicMaterial({color:"#aaa795"}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
-   const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);\n   const photoCredit=document.createElement("div");photoCredit.style.cssText="position:absolute;left:10px;bottom:10px;z-index:4;max-width:80%;pointer-events:none;";el.appendChild(photoCredit);
+   const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);
+   const photoCredit=document.createElement("div");photoCredit.style.cssText="position:absolute;left:10px;bottom:10px;z-index:4;max-width:80%;pointer-events:none;";el.appendChild(photoCredit);
    
    const lat=.0032,lon=.0038/Math.max(.25,Math.cos(origin[1]*Math.PI/180)),bbox=[origin[1]-lat,origin[0]-lon,origin[1]+lat,origin[0]+lon].join(",");
    const query=`[out:json][timeout:25];(way["building"](${bbox});way["highway"](${bbox}););out body geom;`;
