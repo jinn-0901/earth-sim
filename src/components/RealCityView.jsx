@@ -29,7 +29,7 @@ function ribbon(scene,pts,width,y,color,terrain=null){
   const gy=terrain?terrain.heightAt(p[0],p[1]):0;v.push(p[0]+nx,gy+y,p[1]+nz,p[0]-nx,gy+y,p[1]-nz);if(i){const k=(i-1)*2;idx.push(k,k+2,k+1,k+1,k+2,k+3);}
  });
  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();
- scene.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide})));
+ scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:.96,side:THREE.DoubleSide})));
 }
 function addRoad(scene,w,o,paths,terrain){
  const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<2)return;
@@ -376,8 +376,8 @@ export default function RealCityView({location,onStatus}){
   try{
    scene=new THREE.Scene();scene.background=new THREE.Color("#a9c4d2");scene.fog=new THREE.Fog("#a9c4d2",220,620);
    camera=new THREE.PerspectiveCamera(66,Math.max(.1,el.clientWidth/el.clientHeight),.1,1000);
-   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
-   const ambient=new THREE.HemisphereLight(0xf4f8ff,0x777b65,2.1);scene.add(ambient);const sun=new THREE.DirectionalLight(0xfff0d8,2.3);sun.position.set(-80,120,60);scene.add(sun);
+   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
+   const ambient=new THREE.HemisphereLight(0xf4f8ff,0x777b65,1.45);scene.add(ambient);const sun=new THREE.DirectionalLight(0xfff0d8,3.0);sun.position.set(-80,120,60);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-480;sun.shadow.camera.right=480;sun.shadow.camera.top=480;sun.shadow.camera.bottom=-480;sun.shadow.camera.near=1;sun.shadow.camera.far=900;sun.shadow.bias=-0.00018;sun.shadow.normalBias=.035;sun.shadow.radius=3;scene.add(sun);
    
    const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);
    
@@ -400,13 +400,14 @@ export default function RealCityView({location,onStatus}){
      ways.filter(w=>w.tags?.natural==="coastline").slice(0,12).forEach(w=>addCoastline(scene,w,origin,terrain,lat,lon));
      buildings.slice(0,260).forEach((w,i)=>addBuilding(scene,w,origin,i,obstacles,terrain));
      addStreetFurniture(scene,paths,obstacles,terrain);traffic=createTraffic(scene,paths,terrain);
-     player=addCyclist(scene);
+     player=person(scene,0,true);
      const spawn=findSpawn(paths,obstacles);player.position.set(spawn[0],terrain.heightAt(spawn[0],spawn[1])-.02,spawn[1]);
      for(let i=0;i<Math.min(28,paths.length*2);i++){
       const path=paths[(i*5)%paths.length];if(path.length<2)continue;
       const p=path[Math.floor(path.length*.4)],npc=person(scene,i+1),nx=p[0]+(i%2?2.7:-2.7);npc.position.set(nx,terrain.heightAt(nx,p[1])+.22,p[1]);npc.userData.path=path;npc.userData.idx=Math.min(path.length-1,Math.floor(path.length*.4)+1);npc.userData.terrain=terrain;npcs.push(npc);
      }
-     status.remove();onStatus(location.label+" · 건물 "+Math.min(buildings.length,260)+"개 · 공원 "+green.length+"곳 · 도로/지형 반영");
+     scene.traverse(object=>{if(object.isMesh||object.isInstancedMesh){object.castShadow=true;object.receiveShadow=true;}});
+     status.remove();onStatus(location.label+" · 건물 "+Math.min(buildings.length,260)+"개 · 공원 "+green.length+"곳 · 실시간 그림자 적용");
     }).catch(err=>{if(!disposed&&err.name!=="AbortError"){status.textContent="이 지역의 3D 데이터를 불러오지 못했습니다.";onStatus("도시 데이터 불러오기 실패");}});
    const down=e=>{if(["INPUT","BUTTON"].includes(e.target.tagName))return;drag=true;px=e.clientX;py=e.clientY;};
    const moveCam=e=>{if(!drag)return;yaw-=(e.clientX-px)*.004;pitch=clamp(pitch+(e.clientY-py)*.002,-.12,.55);px=e.clientX;py=e.clientY;};
@@ -419,7 +420,7 @@ export default function RealCityView({location,onStatus}){
     if(player){
      worldTime=(worldTime+dt*.035)%24;const daylight=Math.max(.16,Math.sin((worldTime-6)/12*Math.PI)),night=daylight<.28,sky=night?"#17283c":daylight<.55?"#bd9c88":"#a9c4d2";scene.background.set(sky);scene.fog.color.set(sky);sun.intensity=.22+daylight*2.35;ambient.intensity=.48+daylight*1.45;sun.position.set(Math.cos(worldTime/24*Math.PI*2)*120,Math.max(18,daylight*150),Math.sin(worldTime/24*Math.PI*2)*100);const m=move.current,forward=m.y,side=m.x,mag=Math.hypot(forward,side)||1,norm=mag>1?1/mag:1,speed=(m.fast?10.5:6.2)*dt,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed*norm,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed*norm;
      const nextX=player.position.x+dx,nextZ=player.position.z+dz,blocked=(x,z)=>obstacles.some(poly=>pointInPolygon([x,z],poly));
-     if(!blocked(nextX,nextZ)){player.position.x=nextX;player.position.z=nextZ;}else{if(!blocked(nextX,player.position.z))player.position.x=nextX;if(!blocked(player.position.x,nextZ))player.position.z=nextZ;}player.position.y=terrainData.heightAt(player.position.x,player.position.z)-.02;if(Math.abs(forward)+Math.abs(side)>.05){player.rotation.y=yaw;const sw=Math.sin(t*.013)*.12;player.userData.legs.forEach((l,i)=>l.rotation.x=sw*(i%2?1:-1));player.userData.wheels.forEach(w=>w.rotation.z-=dt*speed*1.8);}
+     if(!blocked(nextX,nextZ)){player.position.x=nextX;player.position.z=nextZ;}else{if(!blocked(nextX,player.position.z))player.position.x=nextX;if(!blocked(player.position.x,nextZ))player.position.z=nextZ;}player.position.y=terrainData.heightAt(player.position.x,player.position.z)-.02;if(Math.abs(forward)+Math.abs(side)>.05){player.rotation.y=yaw;const sw=Math.sin(t*.013)*.12;player.userData.legs.forEach((l,i)=>l.rotation.x=sw*(i%2?1:-1));player.userData.arms.forEach((a,i)=>a.rotation.x=sw*(i%2?-1:1));}
      updateTraffic(traffic,dt);
      npcs.forEach((n,i)=>{const path=n.userData.path,idx=n.userData.idx,target=path[idx];if(!target)return;const prev=path[Math.max(0,idx-1)],next=path[Math.min(path.length-1,idx+1)],tx=next[0]-prev[0],tz=next[1]-prev[1],tl=Math.hypot(tx,tz)||1,side=n.userData.side||1,targetX=target[0]-tz/tl*side*4.1,targetZ=target[1]+tx/tl*side*4.1,vx=targetX-n.position.x,vz=targetZ-n.position.z,d=Math.hypot(vx,vz);if(d<1.6){n.userData.idx=(idx+1)%path.length;return;}n.position.x+=vx/d*.55*dt;n.position.z+=vz/d*.55*dt;n.position.y=n.userData.terrain.heightAt(n.position.x,n.position.z)+.22;n.rotation.y=Math.atan2(-vx,-vz);const sw=Math.sin(t*.004+i)*.2;n.userData.legs.forEach((l,j)=>l.rotation.x=sw*(j?1:-1));});
      const target=new THREE.Vector3(player.position.x,player.position.y+1.45,player.position.z),offset=new THREE.Vector3(Math.sin(yaw)*5.4,2.8+pitch*2,Math.cos(yaw)*5.4);camera.position.lerp(target.clone().add(offset),1-Math.exp(-8*dt));camera.lookAt(target);
