@@ -554,7 +554,13 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
   const walls = new THREE.Mesh(wallGeometry, wallMaterial);
   walls.castShadow = true; walls.receiveShadow = true;
   parent.add(walls);
-  if (detailed) addDetailedFacade(points, bottom, top, wallType, building.variant, parent);
+  if (detailed) {
+    addDetailedFacade(points, bottom, top, wallType, building.variant, parent);
+    const railMat=new THREE.MeshStandardMaterial({color:building.type===2?"#55483f":"#747b7a",roughness:.86});
+    const railGeo=new THREE.BoxGeometry(1,.34,.18),rail=new THREE.InstancedMesh(railGeo,railMat,points.length),dummy=new THREE.Object3D();
+    points.forEach((a,i)=>{const b=points[(i+1)%points.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<1)return;dummy.position.set((a[0]+b[0])/2,top+.17,(a[1]+b[1])/2);dummy.rotation.y=-Math.atan2(dz,dx);dummy.scale.set(len,1,1);dummy.updateMatrix();rail.setMatrixAt(i,dummy.matrix);});
+    rail.instanceMatrix.needsUpdate=true;rail.castShadow=true;parent.add(rail);
+  }
 
   const roofPositions = [], roofUvs = [];
   points.forEach(p => { roofPositions.push(p[0], top + .025, p[1]); roofUvs.push(p[0] / 12, p[1] / 12); });
