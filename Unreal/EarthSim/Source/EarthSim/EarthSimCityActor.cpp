@@ -217,6 +217,7 @@ void AEarthSimCityActor::AddBuilding(const TArray<FVector2D>& Polygon, float Hei
         const int32 A = RoofStart + 1 + i;
         const int32 B = RoofStart + 1 + ((i + 1) % Count);
         Triangles.Add(RoofStart); Triangles.Add(A); Triangles.Add(B);
+        Triangles.Add(B); Triangles.Add(A); Triangles.Add(RoofStart);
     }
 
     const int32 Section = NextSection++;
