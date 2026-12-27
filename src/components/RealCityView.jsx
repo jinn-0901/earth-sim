@@ -88,7 +88,12 @@ export default function RealCityView({location,onStatus}){
  useEffect(()=>{
   const el=host.current;if(!el)return;
   let renderer,scene,camera,player,raf,observer,disposed=false,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0;
-  const abort=new AbortController(),origin=[location.lon,location.lat],paths=[],npcs=[];\n  const stopZoom=e=>{if(e.cancelable)e.preventDefault();};\n  const stopPinch=e=>{if(e.cancelable)e.preventDefault();};\n  document.addEventListener("touchmove",stopZoom,{passive:false});\n  document.addEventListener("gesturestart",stopPinch,{passive:false});\n  document.addEventListener("gesturechange",stopPinch,{passive:false});
+  const abort=new AbortController(),origin=[location.lon,location.lat],paths=[],npcs=[];
+  const stopZoom=e=>{if(e.cancelable)e.preventDefault();};
+  const stopPinch=e=>{if(e.cancelable)e.preventDefault();};
+  document.addEventListener("touchmove",stopZoom,{passive:false});
+  document.addEventListener("gesturestart",stopPinch,{passive:false});
+  document.addEventListener("gesturechange",stopPinch,{passive:false});
   try{
    scene=new THREE.Scene();scene.background=new THREE.Color("#b9d0dc");scene.fog=new THREE.Fog("#b9d0dc",220,620);
    camera=new THREE.PerspectiveCamera(66,Math.max(.1,el.clientWidth/el.clientHeight),.1,1000);
