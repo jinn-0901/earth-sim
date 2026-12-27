@@ -287,7 +287,7 @@ function makeCar(color) {
   const bumper=new THREE.Mesh(new THREE.BoxGeometry(1.9,.16,.12),bumperMat);bumper.position.set(0,.48,2.12);car.add(bumper);
   return car;
 }
-function addStreetLife(scene, roads) {
+function addStreetLife(scene, roads, groundHeightAt = () => 0) {
   const life = new THREE.Group(); scene.add(life);
   const cars = [], people = [];
   const carColors = ["#b9b8ad","#a64f3e","#344b59","#d1b46d","#e0e0d8","#3e5149"];
@@ -297,7 +297,7 @@ function addStreetLife(scene, roads) {
     const car = makeCar(carColors[index % carColors.length]);
     const route = road.points;
     const segment = Math.min(route.length - 2, Math.floor(seeded(index + 19) * (route.length - 1)));
-    car.position.set(route[segment][0], .12, route[segment][1]);
+    car.position.set(route[segment][0], groundHeightAt(route[segment][0], route[segment][1]) + .12, route[segment][1]);
     life.add(car);
     cars.push({ mesh: car, route, segment, t: seeded(index + 43), speed: 2.4 + seeded(index + 67) * 2.1, direction: index % 2 ? 1 : -1 });
   });
@@ -320,7 +320,8 @@ function addStreetLife(scene, roads) {
       const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
       const side=(i+ri)%2?1:-1,off=road.width/2+2.5;
       const person=makePerson(people.length);
-      person.position.set(p[0]-dz/len*off*side,0,p[1]+dx/len*off*side);
+      const px=p[0]-dz/len*off*side,pz=p[1]+dx/len*off*side;
+      person.position.set(px,groundHeightAt(px,pz),pz);
       person.rotation.y=Math.atan2(dx,dz);
       life.add(person);
       people.push({mesh:person,phase:seeded(i+ri*19)*Math.PI*2,origin:person.position.clone(),walk:1.2+seeded(i+ri)*.5});
@@ -336,10 +337,10 @@ function addStreetLife(scene, roads) {
       const a=road.points[Math.max(0,i-1)],b=road.points[Math.min(road.points.length-1,i+1)];
       const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
       const side=ri%2?1:-1,off=road.width/2+3.4;
-      const x=p[0]-dz/len*off*side,z=p[1]+dx/len*off*side;
-      const pole=new THREE.Mesh(new THREE.CylinderGeometry(.045,.07,5.4,7),poleMat);pole.position.set(x,2.7,z);pole.castShadow=true;lamps.add(pole);
-      const arm=new THREE.Mesh(new THREE.BoxGeometry(.8,.07,.07),poleMat);arm.position.set(x+side*.34,5.2,z);lamps.add(arm);
-      const light=new THREE.Mesh(new THREE.BoxGeometry(.42,.12,.2),lampMat);light.position.set(x+side*.68,5.1,z);lamps.add(light);
+      const x=p[0]-dz/len*off*side,z=p[1]+dx/len*off*side,gy=groundHeightAt(x,z);
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(.045,.07,5.4,7),poleMat);pole.position.set(x,gy+2.7,z);pole.castShadow=true;lamps.add(pole);
+      const arm=new THREE.Mesh(new THREE.BoxGeometry(.8,.07,.07),poleMat);arm.position.set(x+side*.34,gy+5.2,z);lamps.add(arm);
+      const light=new THREE.Mesh(new THREE.BoxGeometry(.42,.12,.2),lampMat);light.position.set(x+side*.68,gy+5.1,z);lamps.add(light);
     });
   });
   life.add(lamps);
@@ -351,7 +352,8 @@ function addStreetLife(scene, roads) {
         const a=car.route[car.segment],b=car.route[(car.segment+1)%car.route.length];
         if(!a||!b)return;
         const t=car.direction===1?car.t:1-car.t;
-        car.mesh.position.set(a[0]+(b[0]-a[0])*t,.12,a[1]+(b[1]-a[1])*t);
+        const cx=a[0]+(b[0]-a[0])*t,cz=a[1]+(b[1]-a[1])*t;
+        car.mesh.position.set(cx,groundHeightAt(cx,cz)+.12,cz);
         car.mesh.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1])+(car.direction<0?Math.PI:0);
       });
       people.forEach(p=>{
@@ -386,7 +388,7 @@ export async function buildCity(scene, location, signal, status) {
         width: widths[w.tags.highway] || 5.8,
         kind: w.tags.highway
       })).filter(r => r.points.length >= 2 && !["footway", "path", "pedestrian", "cycleway"].includes(r.kind));
-      const simulation = addStreetLife(scene, roads);
+      const simulation = addStreetLife(scene, roads, seoulMap.groundHeightAt);
       return { ...seoulMap, roads, simulation, roadCount: roads.length };
     }
   }

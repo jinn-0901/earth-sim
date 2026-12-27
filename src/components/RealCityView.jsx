@@ -29,23 +29,23 @@ export default function RealCityView({ location, onStatus }) {
     let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null;
     const abort=new AbortController();
     try {
-      scene=new THREE.Scene(); scene.background=new THREE.Color("#35406b"); scene.fog=new THREE.FogExp2("#35406b",.0022);
+      scene=new THREE.Scene(); scene.background=new THREE.Color("#b9c8ce"); scene.fog=new THREE.FogExp2("#b9c8ce",.00135);
       camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,2400);
       renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power",alpha:false,depth:true,stencil:false});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.08;
       renderer.shadowMap.enabled=false; renderer.shadowMap.type=THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
-      const hemi=new THREE.HemisphereLight(0x9db4ff,0x5a4636,1.3);scene.add(hemi);
-      const sun=new THREE.DirectionalLight(0xff9f7a,0.8);sun.position.set(-180,260,110);sun.castShadow=true;
+      const hemi=new THREE.HemisphereLight(0xd7e2e5,0x68645b,1.55);scene.add(hemi);
+      const sun=new THREE.DirectionalLight(0xfff0d8,1.15);sun.position.set(-180,260,110);sun.castShadow=true;
       sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-420;sun.shadow.camera.right=420;sun.shadow.camera.top=420;sun.shadow.camera.bottom=-420;sun.shadow.camera.far=900;sun.shadow.bias=-.00015;scene.add(sun);
-      const fill=new THREE.DirectionalLight(0x6f86d6,0.4);fill.position.set(140,80,-160);scene.add(fill);
+      const fill=new THREE.DirectionalLight(0xc0d0d4,0.28);fill.position.set(140,80,-160);scene.add(fill);
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
           if(disposed||!result)return;avatar=makeAvatar(scene);simulation=result.simulation;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
           const spawnRoad=result.roads.find(r=>r.width>=4);
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
-          avatar.position.set(spawn[0]+2,0,spawn[1]+2);
+          avatar.position.set(spawn[0]+2,result.groundHeightAt?result.groundHeightAt(spawn[0]+2,spawn[1]+2):0,spawn[1]+2);
           loading.remove();
           onStatus?.(label+" · 건물 "+result.buildingCount+"개 · 도로 "+result.roadCount+"개 · "+(result.chunksLoaded ? "서울 3D 타일 "+result.chunksLoaded+"개" : result.realModelCount ? "실물 3D 모델 "+result.realModelCount+"개" : "OSM 건물 데이터"));
         }).catch(error=>{
@@ -67,7 +67,7 @@ export default function RealCityView({ location, onStatus }) {
           const dx=(-Math.sin(yaw)*m.y+Math.cos(yaw)*m.x)*speed*n,dz=(-Math.cos(yaw)*m.y-Math.sin(yaw)*m.x)*speed*n;
           avatar.position.x+=dx;avatar.position.z+=dz;
           if(Math.abs(m.x)+Math.abs(m.y)>.02){avatar.rotation.y=yaw;const swing=Math.sin(t*.012)*.22;avatar.userData.legs.forEach((leg,i)=>leg.rotation.x=swing*(i?1:-1));avatar.userData.arms.forEach((arm,i)=>arm.rotation.x=swing*(i?-1:1));}
-          const target=new THREE.Vector3(avatar.position.x,1.45,avatar.position.z);
+          const target=new THREE.Vector3(avatar.position.x,avatar.position.y+1.45,avatar.position.z);
           const offset=new THREE.Vector3(Math.sin(yaw)*6.4,3.2+pitch*2,Math.cos(yaw)*6.4);
           camera.position.lerp(target.clone().add(offset),1-Math.exp(-7*dt));camera.lookAt(target);
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}

@@ -88,17 +88,46 @@ function worldPoint(tile, x, z, originEast, originNorth) {
   return [tile.ix * 500 + x - originEast, -(tile.iz * 500 + z - originNorth)];
 }
 
-function groundHeightAtOrigin(chunks) {
+function groundHeightAtOrigin(chunks, targetEast, targetNorth) {
   let bestDistance = Infinity, bestHeight = 0;
   for (const tile of chunks) for (const layer of tile.layers) {
     const p = layer.positions;
     for (let i = 0; i < p.length; i += 3) {
       const east = tile.ix * 500 + p[i], north = tile.iz * 500 + p[i + 2];
-      const d = east * east + north * north;
+      const d = (east - targetEast) ** 2 + (north - targetNorth) ** 2;
       if (d < bestDistance) { bestDistance = d; bestHeight = p[i + 1]; }
     }
   }
   return bestHeight;
+}
+
+
+function createGroundSampler(chunks, east, north, groundOffset) {
+  const cellSize = 20, cells = new Map();
+  for (const tile of chunks) for (const layer of tile.layers) {
+    const p = layer.positions;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = tile.ix * 500 + p[i] - east;
+      const z = -(tile.iz * 500 + p[i + 2] - north);
+      const key = Math.floor(x / cellSize) + "," + Math.floor(z / cellSize);
+      const entry = cells.get(key) || [0, 0];
+      entry[0] += p[i + 1] - groundOffset; entry[1]++;
+      cells.set(key, entry);
+    }
+  }
+  return (x, z) => {
+    const gx = Math.floor(x / cellSize), gz = Math.floor(z / cellSize);
+    let best = null, bestD = Infinity;
+    for (let radius = 0; radius <= 3 && !best; radius++) {
+      for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) {
+        const entry = cells.get((gx + dx) + "," + (gz + dz));
+        if (!entry) continue;
+        const d = dx * dx + dz * dz;
+        if (d < bestD) { bestD = d; best = entry; }
+      }
+    }
+    return best ? best[0] / best[1] : 0;
+  };
 }
 
 function groundMaterial(id) {
@@ -181,7 +210,7 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
   if (!ring || ring.length < 3 || ring.length > 1000) return;
   const points = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
   footprints.push(points);
-  const bottom = Math.min(building.bottomY, building.baseY) - groundOffset;
+  const bottom = building.baseY - groundOffset;
   const top = building.baseY + building.height - groundOffset;
   const height = top - bottom;
   if (!Number.isFinite(height) || height < 1 || height > 500) return;
@@ -292,7 +321,7 @@ function createDaelimWarehouse(tile, building, originEast, originNorth, groundOf
   const points = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
   if (points.length < 4) return false;
   footprints.push(points);
-  const bottom = Math.min(building.bottomY, building.baseY) - groundOffset;
+  const bottom = building.baseY - groundOffset;
   const top = building.baseY + Math.max(6.5, Math.min(10, building.height || 8)) - groundOffset;
   const positions = [], uvs = [], indices = [];
   let run = 0;
@@ -372,7 +401,8 @@ export async function loadSeoulMap(scene, location, signal, status) {
   if(signal.aborted)return null;
   if (!chunks.length) return null;
 
-  const groundOffset = groundHeightAtOrigin(chunks);
+  const groundOffset = groundHeightAtOrigin(chunks, east, north);
+  const groundHeightAt = createGroundSampler(chunks, east, north, groundOffset);
   const ground = new THREE.Group(), parks = new THREE.Group(), architecture = new THREE.Group();
   scene.add(ground, parks, architecture);
 
@@ -432,7 +462,7 @@ export async function loadSeoulMap(scene, location, signal, status) {
     propCount += Math.min(tile.props.length, remaining);
   }
   return {
-    ground, parks, architecture, buildings: footprints,
+    ground, parks, architecture, buildings: footprints, groundHeightAt,
     buildingCount: footprints.length, roadCount: 0, parkCount: 0,
     realModelCount: 0, terrainInfo: { hasElevation: true },
     chunksLoaded: chunks.length
