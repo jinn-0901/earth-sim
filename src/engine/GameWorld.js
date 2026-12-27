@@ -314,7 +314,6 @@ export class GameWorld {
     }
 
     const target = this.isDriving ? this.vehicle.position : this.playerPosition;
-    const yaw = this.isDriving ? this.vehicle.rotation.y : this.playerYaw;
     const orbitYaw = this.cameraYaw + (this.isDriving ? this.vehicle.rotation.y : 0);
     const horizontal = Math.cos(this.cameraPitch) * this.cameraDistance;
     const offset = new THREE.Vector3(Math.sin(orbitYaw) * horizontal, 2.2 + Math.sin(this.cameraPitch) * this.cameraDistance, Math.cos(orbitYaw) * horizontal);
