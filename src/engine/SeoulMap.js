@@ -321,7 +321,104 @@ function addRoofDetails(points, top, parent, type) {
   vent.position.set(cx, top + .62, cz + unitD / 2 + .045);
   parent.add(vent);
 }
-function createBuilding(tile, building, originEast, originNorth, groundOffset, parent, footprints) {
+
+function addDetailedFacade(points, bottom, top, type, variant, parent) {
+  if (type === 1 || points.length < 3) return;
+  const groups = [[], [], []];
+  const addQuad = (group, a, b, c, d) => {
+    const base = groups[group].length / 3;
+    groups[group].push(...a, ...b, ...c, ...d);
+    groups[group + 0].indices ??= [];
+    groups[group + 0].indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  const center = points.reduce((sum, p) => [sum[0] + p[0] / points.length, sum[1] + p[1] / points.length], [0, 0]);
+  const height = top - bottom;
+  const floorHeight = type === 2 ? 3.25 : type === 3 ? 2.85 : 3.05;
+  const floors = Math.max(1, Math.min(32, Math.floor(height / floorHeight)));
+  const pane = new THREE.MeshStandardMaterial({ color: type === 2 ? "#263b43" : "#304a56", roughness: .38, metalness: .08, side: THREE.DoubleSide });
+  const frame = new THREE.MeshStandardMaterial({ color: type === 2 ? "#b58b75" : "#c4c4bc", roughness: .82, side: THREE.DoubleSide });
+  const balcony = new THREE.MeshStandardMaterial({ color: "#687579", roughness: .58, metalness: .35, side: THREE.DoubleSide });
+
+  for (let edge = 0; edge < points.length; edge++) {
+    const a = points[edge], b = points[(edge + 1) % points.length];
+    const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+    if (length < 3.5) continue;
+    const tx = dx / length, tz = dz / length;
+    let nx = -tz, nz = tx;
+    const mx = (a[0] + b[0]) * .5 - center[0], mz = (a[1] + b[1]) * .5 - center[1];
+    if (nx * mx + nz * mz < 0) { nx = -nx; nz = -nz; }
+    const columns = Math.max(1, Math.min(12, Math.floor(length / 3.05)));
+    const cell = length / columns;
+    const windowW = Math.min(1.42, cell * .58);
+    const windowH = Math.min(1.34, floorHeight * .48);
+    const point = (u, y, depth = .055) => [a[0] + tx * u + nx * depth, y, a[1] + tz * u + nz * depth];
+    for (let row = 0; row < floors; row++) {
+      const y0 = bottom + row * floorHeight + floorHeight * .3;
+      if (y0 + windowH > top - .18) continue;
+      for (let col = 0; col < columns; col++) {
+        const u = cell * (col + .5), half = windowW * .5;
+        const left = u - half, right = u + half, low = y0, high = y0 + windowH;
+        const q = (l, y, r, yy, depth = .06) => [
+          point(l, y, depth), point(r, y, depth), point(r, yy, depth), point(l, yy, depth)
+        ];
+        const paneQuad = q(left, low, right, high, .075);
+        addQuad(0, ...paneQuad);
+        const t = .075, frameDepth = .095;
+        addQuad(1, ...q(left - t, low - t, right + t, low, frameDepth));
+        addQuad(1, ...q(left - t, high, right + t, high + t, frameDepth));
+        addQuad(1, ...q(left - t, low, left, high, frameDepth));
+        addQuad(1, ...q(right, low, right + t, high, frameDepth));
+
+        if (type === 0 && (row + col + variant) % 4 === 0 && windowW > .8) {
+          const balconyDepth = .62, railY = low + .92;
+          const p1 = point(left - .12, low - .08, .12), p2 = point(right + .12, low - .08, .12);
+          const p3 = point(right + .12, low - .08, balconyDepth), p4 = point(left - .12, low - .08, balconyDepth);
+          addQuad(2, p1, p2, p3, p4);
+          const front1 = point(left - .12, railY, balconyDepth), front2 = point(right + .12, railY, balconyDepth);
+          const top1 = point(left - .12, railY + .055, balconyDepth), top2 = point(right + .12, railY + .055, balconyDepth);
+          addQuad(2, front1, front2, top2, top1);
+          for (let post = 0; post <= 4; post++) {
+            const uPost = left - .12 + (windowW + .24) * post / 4;
+            const pBottom = point(uPost, low - .02, balconyDepth);
+            const pTop = point(uPost, railY, balconyDepth);
+            const pTop2 = point(uPost + .035, railY, balconyDepth);
+            const pBottom2 = point(uPost + .035, low - .02, balconyDepth);
+            addQuad(2, pBottom, pBottom2, pTop2, pTop);
+          }
+        }
+      }
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  const allPositions = [];
+  let indexOffset = 0;
+  groups.forEach((vertices, materialIndex) => {
+    const indices = vertices.indices || [];
+    if (!indices.length) return;
+    allPositions.push(...vertices);
+    geometry.addGroup(indexOffset, indices.length, materialIndex);
+    indexOffset += indices.length;
+  });
+  const allIndices = [];
+  let vertexOffset = 0;
+  groups.forEach(vertices => {
+    const indices = vertices.indices || [];
+    if (!indices.length) return;
+    indices.forEach(index => allIndices.push(index + vertexOffset));
+    vertexOffset += vertices.length / 3;
+  });
+  if (!allIndices.length) return;
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(allPositions, 3));
+  geometry.setIndex(allIndices);
+  geometry.computeVertexNormals();
+  const details = new THREE.Mesh(geometry, [pane, frame, balcony]);
+  details.castShadow = false;
+  details.receiveShadow = false;
+  parent.add(details);
+}
+
+function createBuilding(tile, building, originEast, originNorth, groundOffset, parent, footprints, detailed = false) {
   const ring = building.rings[0];
   if (!ring || ring.length < 3 || ring.length > 1000) return;
   const points = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
@@ -360,6 +457,7 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
   const walls = new THREE.Mesh(wallGeometry, wallMaterial);
   walls.castShadow = true; walls.receiveShadow = true;
   parent.add(walls);
+  if (detailed) addDetailedFacade(points, bottom, top, wallType, building.variant, parent);
 
   const roofPositions = [];
   points.forEach(p => roofPositions.push(p[0], top + .025, p[1]));
@@ -603,9 +701,19 @@ export async function loadSeoulMap(scene, location, signal, status) {
     }
     if (daelimDistance > 65) daelimTarget = null;
   }
+  let detailedBuildingCount = 0;
   for (const item of allBuildings.slice(0, 800)) {
-    if (item === daelimTarget) createDaelimWarehouse(item.tile, item.building, east, north, groundOffset, architecture, footprints);
-    else createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints);
+    if (item === daelimTarget) {
+      createDaelimWarehouse(item.tile, item.building, east, north, groundOffset, architecture, footprints);
+      continue;
+    }
+    const ring = item.building.rings[0];
+    const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length + item.tile.ix * 500 - east;
+    const cz = -(ring.reduce((sum, p) => sum + p[1], 0) / ring.length + item.tile.iz * 500 - north);
+    const closeEnough = cx * cx + cz * cz < 165 * 165;
+    const detailed = closeEnough && detailedBuildingCount < 140 && item.building.height >= 5.5;
+    if (detailed) detailedBuildingCount++;
+    createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints, detailed);
   }
   const allProps=chunks.flatMap(tile=>tile.props.map(prop=>{const [x,z]=worldPoint(tile,prop.x,prop.z,east,north);return {tile,prop,distance:x*x+z*z};})).sort((a,b)=>a.distance-b.distance).slice(0,2200);
   const propsByTile=new Map();
