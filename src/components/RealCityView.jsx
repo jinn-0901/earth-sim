@@ -80,9 +80,9 @@ function addRoad(scene,w,o){
 }
 function makeAvatar(scene){
  const root=new THREE.Group();
- const body=new THREE.Mesh(new THREE.CapsuleGeometry(.32,.75,4,8),new THREE.MeshStandardMaterial({color:"#303b3c",roughness:.9}));body.position.y=1.25;root.add(body);
- const head=new THREE.Mesh(new THREE.SphereGeometry(.2,12,10),new THREE.MeshStandardMaterial({color:"#b68f78"}));head.position.y=2;root.add(head);
- const legs=new THREE.Mesh(new THREE.BoxGeometry(.48,.65,.28),new THREE.MeshStandardMaterial({color:"#252b2d"}));legs.position.y=.45;root.add(legs);
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.5,4,8),new THREE.MeshStandardMaterial({color:"#303b3c",roughness:.9}));body.position.y=1.03;root.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.16,12,10),new THREE.MeshStandardMaterial({color:"#b68f78"}));head.position.y=1.68;root.add(head);
+ const legs=new THREE.Mesh(new THREE.BoxGeometry(.4,.48,.24),new THREE.MeshStandardMaterial({color:"#252b2d"}));legs.position.y=.25;root.add(legs);
  root.traverse(o=>{if(o.isMesh)o.castShadow=false;});scene.add(root);return root;
 }
 export default function RealCityView({city,district,onStatus}){
@@ -126,7 +126,7 @@ export default function RealCityView({city,district,onStatus}){
     if(avatar){const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0),speed=(keys.ShiftLeft||keys.ShiftRight?9:4)*dt;
      avatar.position.x-=Math.sin(yaw)*f*speed;avatar.position.z-=Math.cos(yaw)*f*speed;avatar.position.x+=Math.cos(yaw)*s*speed;avatar.position.z-=Math.sin(yaw)*s*speed;
      if(keys.KeyQ)yaw+=1.4*dt;if(keys.KeyE)yaw-=1.4*dt;avatar.rotation.y=yaw;
-     const target=new THREE.Vector3(avatar.position.x,1.35,avatar.position.z),offset=new THREE.Vector3(Math.sin(yaw)*6,2.8+pitch*2,Math.cos(yaw)*6);
+     const target=new THREE.Vector3(avatar.position.x,1.1,avatar.position.z),offset=new THREE.Vector3(Math.sin(yaw)*5.5,2.35+pitch*2,Math.cos(yaw)*5.5);
      camera.position.lerp(target.clone().add(offset),1-Math.exp(-5*dt));camera.lookAt(target);
     }else{camera.position.set(0,34,52);camera.lookAt(0,0,0);}
     renderer.render(scene,camera);
