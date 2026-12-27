@@ -396,7 +396,7 @@ function addDetailedFacade(points, bottom, top, type, variant, parent) {
   groups.forEach((vertices, materialIndex) => {
     const indices = vertices.indices || [];
     if (!indices.length) return;
-    allPositions.push(...vertices);
+    for (let start = 0; start < vertices.length; start += 8192) allPositions.push(...vertices.slice(start, start + 8192));
     geometry.addGroup(indexOffset, indices.length, materialIndex);
     indexOffset += indices.length;
   });
