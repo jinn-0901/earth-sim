@@ -4,8 +4,8 @@ const API="https://api.openstreetcam.org/1.0/list/nearby-photos/";
 function photoUrl(p,thumbnail=false){
  const value=thumbnail?(p.fileurlTh||p.fileurlLTh||p.fileurlProc||p.fileurl||p.fileUrl||p.filepath||p.path):(p.fileurlProc||p.fileurl||p.fileUrl||p.filepath||p.path||p.fileurlTh||p.fileurlLTh);
  if(!value)return "";
- if(/^https?:\\/\\//i.test(value))return value;
- return "https://api.openstreetcam.org/"+String(value).replace(/^\\//,"");
+ if(value.startsWith("http://")||value.startsWith("https://"))return value;
+ const path=String(value);return "https://api.openstreetcam.org/"+(path.startsWith("/")?path.slice(1):path);
 }
 function extractPhotos(json){
  const rows=json?.result?.data||json?.data||json?.result||[];
