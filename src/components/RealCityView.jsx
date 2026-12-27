@@ -27,21 +27,31 @@ function addRoad(scene,w,o,paths){
  const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<2)return;
  const kind=w.tags?.highway||"residential",[width,color]=ROAD[kind]||ROAD.residential;
  const foot=["footway","path","pedestrian"].includes(kind);
- ribbon(scene,pts,width+(foot?0:2.1),.012,foot?"#c9c2b3":"#b8b2a5");
- ribbon(scene,pts,width,.03,color);
+ if(!foot)ribbon(scene,pts,width+3.2,.006,"#c9c4b8");
+ ribbon(scene,pts,width+(foot?0:1.2),.012,foot?"#c9c2b3":"#b8b2a5");
+ ribbon(scene,pts,width,.03,foot?"#c9c2b3":color);
  if(!foot&&width>=6){
-  const center=pts.map(p=>new THREE.Vector3(p[0],.05,p[1]));
-  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(center),new THREE.LineDashedMaterial({color:"#eee5cc",dashSize:3,gapSize:4,transparent:true,opacity:.75}));
+  const center=pts.map(p=>new THREE.Vector3(p[0],.052,p[1]));
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(center),new THREE.LineDashedMaterial({color:"#eee5cc",dashSize:3.5,gapSize:4,transparent:true,opacity:.8}));
   line.computeLineDistances();scene.add(line);
  }
  if(!foot)paths.push(pts);
 }
-function addBuilding(scene,w,o,i){
+function pointInPolygon(p,poly){
+ let inside=false;
+ for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+  const a=poly[i],b=poly[j];
+  if(((a[1]>p[1])!==(b[1]>p[1]))&&(p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0]))inside=!inside;
+ }
+ return inside;
+}
+function addBuilding(scene,w,o,i,obstacles){
  let pts=(w.geometry||[]).map(p=>xy(p,o));
  if(pts.length>1&&Math.hypot(pts[0][0]-pts[pts.length-1][0],pts[0][1]-pts[pts.length-1][1])<.2)pts=pts.slice(0,-1);
  if(pts.length<4||pts.length>60)return;
  const area=pts.reduce((s,p,j)=>{const q=pts[(j+1)%pts.length];return s+p[0]*q[1]-q[0]*p[1];},0)/2;
  if(!Number.isFinite(area)||Math.abs(area)<12||Math.abs(area)>30000)return;
+ obstacles.push(pts);
  const tags=w.tags||{},levels=Number(tags["building:levels"]),tagHeight=parseFloat(tags.height);
  const height=clamp(Number.isFinite(tagHeight)&&tagHeight>3?tagHeight:(Number.isFinite(levels)&&levels>0?clamp(levels,1,30)*3.05:(2+(i%4))*3.05),4,90);
  const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));shape.closePath();
@@ -55,24 +65,34 @@ function addBuilding(scene,w,o,i){
  const center=pts.reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);
  const glassColors=["#344f59","#536b70","#728286","#425c66","#899797"];
  const glass=new THREE.MeshStandardMaterial({color:glassColors[(i*7)%glassColors.length],roughness:.24,metalness:.18,side:THREE.DoubleSide});
- const frame=new THREE.MeshStandardMaterial({color:tags["building:material"]==="brick"?"#8d8174":"#d0c9bd",roughness:.8});
- const floors=Math.max(1,Math.min(28,Math.floor((height-.5)/3.05)));
+ const frame=new THREE.MeshStandardMaterial({color:String(tags["building:material"]||"").includes("brick")?"#8d8174":"#d0c9bd",roughness:.8});
+ const floors=Math.max(1,Math.min(24,Math.floor((height-.5)/3.05)));
+ const windowGeo=new THREE.PlaneGeometry(1,1),sillGeo=new THREE.BoxGeometry(1,.075,.075);
+ let windowCount=0;
+ const placements=[];
  for(let edge=0;edge<pts.length;edge++){
   const p=pts[edge],q=pts[(edge+1)%pts.length],dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);
   if(len<5)continue;
   let nx=-dz/len,nz=dx/len;const mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;
   if(nx*(center[0]-mx)+nz*(center[1]-mz)>0){nx=-nx;nz=-nz;}
-  const angle=Math.atan2(nx,nz),count=Math.min(10,Math.max(1,Math.floor(len/4.2)));
+  const angle=Math.atan2(nx,nz),count=Math.min(9,Math.max(1,Math.floor(len/4.8)));
   for(let floor=0;floor<floors;floor++){
-   const y=.75+floor*3.05,windowH=floor===0?1.75:1.35;
+   const y=.75+floor*3.05,windowH=floor===0?1.65:1.3;
    for(let win=0;win<count;win++){
-    const t=(win+.5)/count,x=p[0]+dx*t+nx*.045,z=p[1]+dz*t+nz*.045;
-    const ww=Math.min(1.75,len/count*.56),pane=new THREE.Mesh(new THREE.PlaneGeometry(ww,windowH),glass);
-    pane.position.set(x,y+(floor===0?.15:.25),z);pane.rotation.y=angle;scene.add(pane);
-    const sill=new THREE.Mesh(new THREE.BoxGeometry(ww+.12,.075,.075),frame);
-    sill.position.set(x,y-windowH/2-.04,z);sill.rotation.y=angle;scene.add(sill);
+    const t=(win+.5)/count,x=p[0]+dx*t+nx*.055,z=p[1]+dz*t+nz*.055;
+    const ww=Math.min(1.65,len/count*.52);
+    placements.push({x,y:y+(floor===0?.15:.25),z,angle,w:ww,h:windowH});
+    windowCount++;
    }
   }
+ }
+ if(windowCount){
+  const windows=new THREE.InstancedMesh(windowGeo,glass,windowCount),sills=new THREE.InstancedMesh(sillGeo,frame,windowCount),dummy=new THREE.Object3D();
+  placements.forEach((v,n)=>{
+   dummy.position.set(v.x,v.y,v.z);dummy.rotation.set(0,v.angle,0);dummy.scale.set(v.w,v.h,1);dummy.updateMatrix();windows.setMatrixAt(n,dummy.matrix);
+   dummy.position.set(v.x,v.y-v.h/2-.04,v.z);dummy.scale.set(v.w+.12,1,1);dummy.updateMatrix();sills.setMatrixAt(n,dummy.matrix);
+  });
+  windows.instanceMatrix.needsUpdate=true;sills.instanceMatrix.needsUpdate=true;scene.add(windows,sills);
  }
 }
 function person(scene,i,player=false){
@@ -94,7 +114,7 @@ export default function RealCityView({location,onStatus}){
  useEffect(()=>{
   const el=host.current;if(!el)return;
   let renderer,scene,camera,player,raf,observer,disposed=false,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0;
-  const abort=new AbortController(),origin=[location.lon,location.lat],paths=[],npcs=[];
+  const abort=new AbortController(),origin=[location.lon,location.lat],paths=[],npcs=[],obstacles=[];
   const stopZoom=e=>{if(e.cancelable)e.preventDefault();};
   const stopPinch=e=>{if(e.cancelable)e.preventDefault();};
   document.addEventListener("touchmove",stopZoom,{passive:false});
@@ -104,8 +124,8 @@ export default function RealCityView({location,onStatus}){
    scene=new THREE.Scene();scene.background=new THREE.Color("#b9d0dc");scene.fog=new THREE.Fog("#b9d0dc",220,620);
    camera=new THREE.PerspectiveCamera(66,Math.max(.1,el.clientWidth/el.clientHeight),.1,1000);
    renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
-   scene.add(new THREE.HemisphereLight(0xf4f8ff,0x81796b,2.5));const sun=new THREE.DirectionalLight(0xfff4df,2.6);sun.position.set(-80,120,60);scene.add(sun);
-   const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshBasicMaterial({color:"#aaa795"}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
+   scene.add(new THREE.HemisphereLight(0xf4f8ff,0x777b65,2.1));const sun=new THREE.DirectionalLight(0xfff0d8,2.3);sun.position.set(-80,120,60);scene.add(sun);
+   const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshStandardMaterial({color:"#aeb19b",roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
    const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);
    
    
@@ -115,7 +135,7 @@ export default function RealCityView({location,onStatus}){
     .then(r=>{if(!r.ok)throw Error("도시 데이터 서버 오류");return r.json();})
     .then(data=>{
      if(disposed)return;const ways=data.elements||[],roads=ways.filter(w=>w.tags?.highway),buildings=ways.filter(w=>w.tags?.building);
-     roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths));buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i));
+     roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths));buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i,obstacles));
      player=person(scene,0,true);
      const nearest=paths.flat().sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1]))[0]||[0,0];player.position.set(nearest[0],0,nearest[1]);
      for(let i=0;i<Math.min(12,paths.length);i++){
