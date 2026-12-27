@@ -26,7 +26,7 @@ export default function RealCityView({ location, onStatus }) {
   useEffect(() => {
     const worldLocation = { lat, lon, label };
     const el=host.current; if(!el)return;
-    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null;
+    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null,groundHeightAt=null;
     const abort=new AbortController();
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#b9c8ce"); scene.fog=new THREE.FogExp2("#b9c8ce",.00135);
@@ -42,7 +42,7 @@ export default function RealCityView({ location, onStatus }) {
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
-          if(disposed||!result)return;avatar=makeAvatar(scene);simulation=result.simulation;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
+          if(disposed||!result)return;avatar=makeAvatar(scene);simulation=result.simulation;groundHeightAt=result.groundHeightAt||null;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
           const spawnRoad=result.roads.find(r=>r.width>=4);
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
           avatar.position.set(spawn[0]+2,result.groundHeightAt?result.groundHeightAt(spawn[0]+2,spawn[1]+2):0,spawn[1]+2);
@@ -66,6 +66,7 @@ export default function RealCityView({ location, onStatus }) {
           const m=move.current,mag=Math.hypot(m.x,m.y)||1,n=mag>1?1/mag:1,speed=(m.fast?13:7.2)*dt;
           const dx=(-Math.sin(yaw)*m.y+Math.cos(yaw)*m.x)*speed*n,dz=(-Math.cos(yaw)*m.y-Math.sin(yaw)*m.x)*speed*n;
           avatar.position.x+=dx;avatar.position.z+=dz;
+          if(groundHeightAt)avatar.position.y=groundHeightAt(avatar.position.x,avatar.position.z);
           if(Math.abs(m.x)+Math.abs(m.y)>.02){avatar.rotation.y=yaw;const swing=Math.sin(t*.012)*.22;avatar.userData.legs.forEach((leg,i)=>leg.rotation.x=swing*(i?1:-1));avatar.userData.arms.forEach((arm,i)=>arm.rotation.x=swing*(i?-1:1));}
           const target=new THREE.Vector3(avatar.position.x,avatar.position.y+1.45,avatar.position.z);
           const offset=new THREE.Vector3(Math.sin(yaw)*6.4,3.2+pitch*2,Math.cos(yaw)*6.4);
