@@ -18,7 +18,8 @@ function makeAvatar(scene) {
   const arms=[add(new THREE.CapsuleGeometry(.085,.48,4,7),shirt,-.34,1.1,0),add(new THREE.CapsuleGeometry(.085,.48,4,7),shirt,.34,1.1,0)];
   legs.forEach((m,i)=>m.position.x=i? .13:-.13);
   arms.forEach((m,i)=>m.rotation.z=i?-.15:.15);
-  const fill = new THREE.PointLight(0xc9d9e2, 0.9, 11, 2); fill.position.set(0, 2.1, 1.1); root.add(fill);\n  scene.add(root); root.userData={legs,arms}; return root;
+  const fill = new THREE.PointLight(0xc9d9e2, 0.9, 11, 2); fill.position.set(0, 2.1, 1.1); root.add(fill);
+  scene.add(root); root.userData={legs,arms}; return root;
 }
 function addCinematicAtmosphere(scene, mobileQuality) {
   const shaftMaterial=new THREE.MeshBasicMaterial({color:"#ffe5b5",transparent:true,opacity:mobileQuality ? .018 : .026,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
