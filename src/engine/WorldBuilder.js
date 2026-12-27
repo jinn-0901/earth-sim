@@ -70,141 +70,111 @@ function addRoad(way, origin, roads, ground) {
   }
   if (!pedestrian) roads.push({ points: pts, width, kind });
 }
-function addBuilding(way, origin, index, buildings, architecture) {
-  let pts = (way.geometry || []).map(p => toLocal(p, origin));
-  if (pts.length > 2 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < .2) pts.pop();
-  if (pts.length < 4 || pts.length > 80) return;
-  const area = polygonArea(pts);
-  if (area < 14 || area > 18000) return;
-  const tags = way.tags || {}, type = category(tags);
-  const bounds = pts.reduce((b, p) => ({
-    minX: Math.min(b.minX, p[0]), maxX: Math.max(b.maxX, p[0]),
-    minZ: Math.min(b.minZ, p[1]), maxZ: Math.max(b.maxZ, p[1])
-  }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
-  const width = bounds.maxX - bounds.minX, depth = bounds.maxZ - bounds.minZ;
-  const levelsTag = Number(tags["building:levels"]), taggedHeight = parseFloat(tags.height);
-  const defaultLevels = type === "residential" ? 1 + Math.floor(seeded(index) * 2)
-    : type === "apartment" ? 4 + Math.floor(seeded(index + 3) * 10)
-    : type === "industrial" ? 1 + Math.floor(seeded(index + 4) * 2)
-    : type === "civic" ? 2 + Math.floor(seeded(index + 8) * 4)
-    : 2 + Math.floor(seeded(index + 5) * 7);
-  const floors = clamp(Number.isFinite(levelsTag) && levelsTag > 0 ? levelsTag : defaultLevels, 1, 32);
-  const height = clamp(Number.isFinite(taggedHeight) && taggedHeight > 3 ? taggedHeight : floors * 3.15, 3.4, 105);
-  const base = type === "commercial" ? .3 : .12;
-  const colorTag = tags["building:colour"] || tags.colour;
-  const color = colorTag && /^#[0-9a-f]{3,8}$/i.test(colorTag) ? colorTag : palettes[type][Math.floor(seeded(index + 1) * palettes[type].length)];
-  const wallMat = new THREE.MeshStandardMaterial({ color, roughness: type === "commercial" ? .56 : .82, metalness: type === "commercial" ? .16 : .025 });
-  const shape = shapeFrom(pts);
-  const wallGeo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 });
-  wallGeo.rotateX(-Math.PI / 2);
-  const wall = new THREE.Mesh(wallGeo, wallMat);
-  wall.position.y = base; wall.castShadow = true; wall.receiveShadow = true; architecture.add(wall);
-
-  const roofColor = tags["roof:colour"] || (type === "residential" ? "#71685c" : "#626b6b");
-  const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: .9, side: THREE.DoubleSide });
-  const roofGeo = new THREE.ShapeGeometry(shape); roofGeo.rotateX(-Math.PI / 2);
-  const roof = new THREE.Mesh(roofGeo, roofMat); roof.position.y = height + base + .035; roof.receiveShadow = true; architecture.add(roof);
-
-  const center = pts.reduce((v, p) => [v[0] + p[0] / pts.length, v[1] + p[1] / pts.length], [0, 0]);
-  const detail = new THREE.Group(); architecture.add(detail);
-  const trimColor = type === "industrial" ? "#737b78" : "#e0dbcf";
-  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: .72, metalness: .08 });
-  const darkTrim = new THREE.MeshStandardMaterial({ color: "#555d5d", roughness: .7, metalness: .12 });
-  const glassColor = type === "commercial" ? "#344f5b" : type === "apartment" ? "#526c70" : "#617174";
-  const glass = new THREE.MeshPhysicalMaterial({ color: glassColor, roughness: .19, metalness: .2, clearcoat: 1, clearcoatRoughness: .12 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: type === "commercial" ? "#687879" : "#ded8ca", roughness: .65, metalness: .1 });
-  const windowGeo = new THREE.BoxGeometry(1, 1, .1);
-  const frameGeo = new THREE.BoxGeometry(1.14, 1.18, .13);
-  const windows = [];
-  const floorCount = Math.max(1, Math.min(30, Math.floor((height - .35) / 3.15)));
-  const spacing = type === "industrial" ? 5.8 : type === "commercial" ? 2.8 : type === "apartment" ? 3.35 : 4.1;
-  for (let edge = 0; edge < pts.length; edge++) {
-    const a = pts[edge], b = pts[(edge + 1) % pts.length];
-    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-    if (len < 4) continue;
-    const count = Math.max(1, Math.min(24, Math.floor(len / spacing)));
-    const angle = Math.atan2(-dx, dz);
-    const nx = -dz / len, nz = dx / len;
-    for (let floor = 0; floor < floorCount; floor++) {
-      const y = base + 1.05 + floor * 3.15;
-      for (let j = 0; j < count; j++) {
-        const t = (j + .5) / count, x = a[0] + dx * t, z = a[1] + dz * t;
-        const ww = Math.min(type === "commercial" ? 2.2 : 1.7, len / count * .58);
-        const wh = type === "industrial" ? 1.2 : floor === 0 ? 1.75 : 1.48;
-        const balcony = type === "apartment" && floors >= 4 && floor > 0 && seeded(index * 97 + edge * 23 + j * 7 + floor) > .57;
-        windows.push({ x, y, z, angle, w: ww, h: wh });
-        if (balcony) {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(ww * .92, .055, .48), frameMat);
-          rail.position.set(x + nx * .48, y - .58, z + nz * .48); rail.rotation.y = angle; detail.add(rail);
-          const slab = new THREE.Mesh(new THREE.BoxGeometry(ww * 1.02, .09, .62), darkTrim);
-          slab.position.set(x + nx * .31, y - .84, z + nz * .31); slab.rotation.y = angle; slab.castShadow = true; detail.add(slab);
-          for (let post = -1; post <= 1; post++) {
-            const upright = new THREE.Mesh(new THREE.BoxGeometry(.045, .34, .045), frameMat);
-            upright.position.set(x + nx * .48 + Math.cos(angle) * post * ww * .38, y - .72, z + nz * .48 + Math.sin(angle) * post * ww * .38);
-            detail.add(upright);
-          }
-        }
-      }
-    }
-    // Subtle vertical facade piers create real wall depth and break the flat-box appearance.
-    if (type !== "industrial" && len > 8) {
-      const pierCount = Math.max(2, Math.floor(len / (type === "commercial" ? 7.5 : 10)));
-      for (let p = 0; p <= pierCount; p++) {
-        const t = p / pierCount, x = a[0] + dx * t, z = a[1] + dz * t;
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(.16, height, .22), trimMat);
-        pier.position.set(x + nx * .07, base + height / 2, z + nz * .07);
-        pier.rotation.y = angle; pier.castShadow = true; detail.add(pier);
-      }
-    }
-    // Horizontal slab edges and shadow reveals separate storeys.
-    if (floors > 1 && type !== "industrial") {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(len, .11, .19), trimMat);
-      band.position.set((a[0] + b[0]) / 2 + nx * .035, base + height - .12, (a[1] + b[1]) / 2 + nz * .035);
-      band.rotation.y = angle; detail.add(band);
-      for (let floor = 1; floor < floorCount; floor++) {
-        const sill = new THREE.Mesh(new THREE.BoxGeometry(len, .065, .13), darkTrim);
-        sill.position.set((a[0] + b[0]) / 2 + nx * .055, base + floor * 3.15, (a[1] + b[1]) / 2 + nz * .055);
-        sill.rotation.y = angle; detail.add(sill);
-      }
+// 영상 참고: 겨울 저녁, 불 켜진 창문, 1층 상가와 한글 간판
+let cache;
+function canvasPair() {
+  return [0, 1].map(() => { const c = document.createElement("canvas"); c.width = c.height = 512; return c.getContext("2d"); });
+}
+function material([color, light], roughness) {
+  const tex = g => {
+    const t = new THREE.CanvasTexture(g.canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  };
+  return new THREE.MeshStandardMaterial({ map: tex(color), emissiveMap: tex(light), emissive: "#ffffff", emissiveIntensity: .95, roughness, side: THREE.DoubleSide });
+}
+// 창문 8칸 x 8층
+function facade(wall, frame, glassy, seed) {
+  const pair = canvasPair(), [a, e] = pair;
+  a.fillStyle = wall; a.fillRect(0, 0, 512, 512); e.fillStyle = "#000"; e.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 900; i++) { a.fillStyle = i % 2 ? "#ffffff12" : "#0000001c"; a.fillRect(seeded(i + seed) * 512, seeded(i * 3 + seed) * 512, 14, 4); }
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const X = x * 64 + (glassy ? 3 : 14), Y = y * 64 + (glassy ? 6 : 10), w = glassy ? 58 : 36, h = glassy ? 50 : 42;
+    a.fillStyle = frame; a.fillRect(X - 3, Y - 3, w + 6, h + 8);
+    a.fillStyle = "#202b40"; a.fillRect(X, Y, w, h);
+    const r = seeded(seed + x * 17 + y * 131);
+    if (r < .42) {
+      e.fillStyle = r < .2 ? "#ffc56e" : r < .34 ? "#ffe9bd" : "#cfe4ff"; e.fillRect(X, Y, w, h);
+      e.fillStyle = "#00000066"; e.fillRect(X, Y, w, 8 + r * 50); e.fillRect(X + w / 2 - 1, Y, 3, h);
     }
   }
-  if (windows.length) {
-    const winMesh = new THREE.InstancedMesh(windowGeo, glass, windows.length);
-    const frameMesh = new THREE.InstancedMesh(frameGeo, frameMat, windows.length);
-    const dummy = new THREE.Object3D();
-    windows.forEach((w, i) => {
-      dummy.position.set(w.x, w.y, w.z); dummy.rotation.set(0, w.angle, 0); dummy.scale.set(w.w, w.h, 1); dummy.updateMatrix(); winMesh.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(w.x, w.y, w.z); dummy.scale.set(w.w + .12, w.h + .12, 1); dummy.updateMatrix(); frameMesh.setMatrixAt(i, dummy.matrix);
+  return material(pair, glassy ? .35 : .85);
+}
+// 1층 상가 4칸 (한 칸 6m)
+function storefront(seed) {
+  const pair = canvasPair(), [a, e] = pair;
+  const names = ["카페 온", "24시 편의점", "김밥천국", "서울약국", "치킨 & 맥주", "꽃집 봄", "분식", "베이커리"];
+  const colors = ["#1f8a5b", "#d9480f", "#1864ab", "#c2255c", "#f2f2f2"];
+  a.fillStyle = "#34302e"; a.fillRect(0, 0, 512, 512); e.fillStyle = "#000"; e.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128, c = colors[(i + seed) % colors.length];
+    [a, e].forEach(g => {
+      g.fillStyle = c; g.fillRect(x + 4, 20, 120, 100);
+      g.fillStyle = c === "#f2f2f2" ? "#222" : "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = "bold 40px sans-serif"; g.fillText(names[(i + seed * 3) % names.length], x + 64, 72, 110);
     });
-    winMesh.instanceMatrix.needsUpdate = true; frameMesh.instanceMatrix.needsUpdate = true;
-    architecture.add(frameMesh, winMesh);
+    e.fillStyle = "#d9a25a"; e.fillRect(x + 10, 150, 108, 350);
+    e.fillStyle = "#6b4523"; for (let k = 0; k < 4; k++) e.fillRect(x + 18 + k * 26, 340 - seeded(k + i + seed) * 90, 18, 160);
+    e.fillStyle = "#1b1410"; e.fillRect(x + 62, 150, 5, 350); e.fillRect(x + 10, 230, 108, 5);
   }
-
-  // Roof parapets, mechanical equipment and occasional pitched roofs.
-  const roofGroup = new THREE.Group(); roofGroup.position.y = height + base; architecture.add(roofGroup);
-  const parapet = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .42, bevelEnabled: false }), trimMat);
-  parapet.rotateX(-Math.PI / 2); roofGroup.add(parapet);
-  if (type === "residential" && height < 9 && Math.min(width, depth) > 5) {
-    const ridge = new THREE.Mesh(new THREE.ConeGeometry(Math.max(width, depth) * .43, Math.min(width, depth) * .34, 4),
-      new THREE.MeshStandardMaterial({ color: roofColor, roughness: .96 }));
-    ridge.rotation.y = Math.PI / 4;
-    ridge.scale.set(1, 1, Math.min(1, Math.max(.35, depth / Math.max(width, depth))));
-    ridge.position.set(center[0], height + base + Math.min(width, depth) * .13, center[1]);
-    architecture.add(ridge);
-  } else {
-    const hvacCount = type === "industrial" ? 5 : type === "commercial" ? 4 : 1 + Math.floor(seeded(index + 10) * 3);
-    for (let k = 0; k < hvacCount; k++) {
-      const sx = Math.max(.8, Math.min(3.2, width * .13)), sz = Math.max(.8, Math.min(2.8, depth * .13));
-      const unit = new THREE.Mesh(new THREE.BoxGeometry(sx, .75 + seeded(index + k) * .55, sz), darkTrim);
-      unit.position.set(bounds.minX + width * (.25 + seeded(index + k * 2) * .5), height + base + .4, bounds.minZ + depth * (.25 + seeded(index + k * 3) * .5));
-      unit.castShadow = true; architecture.add(unit);
-    }
-  }
-  // A heavier ground-floor plinth gives larger buildings a convincing street-level base.
-  if (floors >= 3 && type !== "industrial") {
-    const plinth = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 1.05, bevelEnabled: false }), darkTrim);
-    plinth.rotateX(-Math.PI / 2); plinth.position.y = base; plinth.castShadow = true; architecture.add(plinth);
-  }
+  return material(pair, .6);
+}
+function materials() {
+  if (!cache) cache = {
+    brick: [facade("#7a4536", "#2c211d", false, 1), facade("#8d5a43", "#d8cfc0", false, 2)],
+    stone: [facade("#b8ae9d", "#57534c", false, 3), facade("#d3ccbd", "#6c675f", false, 4)],
+    glass: [facade("#34475f", "#8fa0b3", true, 5), facade("#27333f", "#59656f", true, 6)],
+    shops: [storefront(0), storefront(1), storefront(2)],
+    snow: new THREE.MeshStandardMaterial({ color: "#dce4f2", roughness: .95, side: THREE.DoubleSide }),
+    trim: new THREE.MeshStandardMaterial({ color: "#3a3d45", roughness: .8 })
+  };
+  return cache;
+}
+// 외곽선을 따라 벽을 세웁니다. 창문 크기는 건물 크기와 상관없이 일정합니다.
+function walls(pts, from, to, offset, floorSpan, mat, parent) {
+  const position = [], uv = [];
+  let run = offset;
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % pts.length], u0 = run / 24;
+    run += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u1 = run / 24, v = (to - from) / floorSpan;
+    position.push(a[0], from, a[1], b[0], from, b[1], b[0], to, b[1], a[0], from, a[1], b[0], to, b[1], a[0], to, a[1]);
+    uv.push(u0, 0, u1, 0, u1, v, u0, 0, u1, v, u0, v);
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
+}
+function addBuilding(way, origin, index, buildings, architecture) {
+  const pts = (way.geometry || []).map(p => toLocal(p, origin));
+  if (pts.length > 2 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < .2) pts.pop();
+  if (pts.length < 3 || pts.length > 120) return;
+  const area = polygonArea(pts);
+  if (area < 14 || area > 40000) return;
+  const tags = way.tags || {}, type = category(tags), m = materials();
+  if (!palettes[type]) return;
+  const levels = parseFloat(tags["building:levels"]), tagged = parseFloat(tags.height);
+  const guess = type === "commercial" ? 5 + Math.floor(seeded(index) * 10) : type === "apartment" ? 8 + Math.floor(seeded(index) * 10) : 2 + Math.floor(seeded(index) * 4);
+  const height = clamp(tagged > 3 ? tagged : (levels > 0 ? levels : guess) * 3.15, 4.5, 250);
+  const style = height > 30 || type === "commercial" ? m.glass : seeded(index + 2) < .5 ? m.brick : m.stone;
+  const ground = Math.min(4, height), offset = Math.floor(seeded(index + 7) * 8) * 3;
+  walls(pts, 0, ground, offset, ground, m.shops[index % 3], architecture);
+  if (height > ground) walls(pts, ground, height, offset, 25.2, style[index % 2], architecture);
+  const shape = shapeFrom(pts);
+  const roofGeo = new THREE.ShapeGeometry(shape); roofGeo.rotateX(-Math.PI / 2);
+  const roof = new THREE.Mesh(roofGeo, m.snow); roof.position.y = height + .05; architecture.add(roof);
+  // 1층 위 처마와 옥상 설비로 입체감을 줍니다.
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % pts.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    [[ground, .25, .7], [height + .3, .6, .35]].forEach(([y, h, d]) => {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(len, h, d), m.trim);
+      box.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
+      box.rotation.y = Math.atan2(a[1] - b[1], b[0] - a[0]);
+      architecture.add(box);
+    });
+  });
   buildings.push(pts);
 }
 function addPark(way, origin, parks) {

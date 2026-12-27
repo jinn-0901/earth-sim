@@ -1,5 +1,9 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildCity } from "../engine/WorldBuilder";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -25,19 +29,23 @@ export default function RealCityView({ location, onStatus }) {
   useEffect(() => {
     const worldLocation = { lat, lon, label };
     const el=host.current; if(!el)return;
-    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null;
+    let renderer,composer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null;
     const abort=new AbortController();
     try {
-      scene=new THREE.Scene(); scene.background=new THREE.Color("#aabfca"); scene.fog=new THREE.FogExp2("#aabfca",.00072);
+      scene=new THREE.Scene(); scene.background=new THREE.Color("#35406b"); scene.fog=new THREE.FogExp2("#35406b",.0022);
       camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,2400);
       renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance",alpha:false});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.08;
       renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
-      const hemi=new THREE.HemisphereLight(0xe5f1ff,0x60614f,1.6);scene.add(hemi);
-      const sun=new THREE.DirectionalLight(0xffe6c5,2.5);sun.position.set(-180,260,110);sun.castShadow=true;
+      composer=new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene,camera));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(el.clientWidth,el.clientHeight),.45,.4,.8));
+      composer.addPass(new OutputPass());
+      const hemi=new THREE.HemisphereLight(0x9db4ff,0x5a4636,1.3);scene.add(hemi);
+      const sun=new THREE.DirectionalLight(0xff9f7a,0.8);sun.position.set(-180,260,110);sun.castShadow=true;
       sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-420;sun.shadow.camera.right=420;sun.shadow.camera.top=420;sun.shadow.camera.bottom=-420;sun.shadow.camera.far=900;sun.shadow.bias=-.00015;scene.add(sun);
-      const fill=new THREE.DirectionalLight(0xc4d8e8,.55);fill.position.set(140,80,-160);scene.add(fill);
+      const fill=new THREE.DirectionalLight(0x6f86d6,0.4);fill.position.set(140,80,-160);scene.add(fill);
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
@@ -58,7 +66,7 @@ export default function RealCityView({ location, onStatus }) {
       const keydown=e=>{if(e.target.tagName==="INPUT")return;if(["KeyW","ArrowUp"].includes(e.code))move.current.y=1;if(["KeyS","ArrowDown"].includes(e.code))move.current.y=-1;if(["KeyA","ArrowLeft"].includes(e.code))move.current.x=-1;if(["KeyD","ArrowRight"].includes(e.code))move.current.x=1;if(e.code.startsWith("Shift"))move.current.fast=1;};
       const keyup=e=>{if(["KeyW","ArrowUp","KeyS","ArrowDown"].includes(e.code))move.current.y=0;if(["KeyA","ArrowLeft","KeyD","ArrowRight"].includes(e.code))move.current.x=0;if(e.code.startsWith("Shift"))move.current.fast=0;};
       window.addEventListener("keydown",keydown);window.addEventListener("keyup",keyup);
-      observer=new ResizeObserver(()=>{if(!el.clientWidth||!el.clientHeight)return;camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);});observer.observe(el);
+      observer=new ResizeObserver(()=>{if(!el.clientWidth||!el.clientHeight)return;camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);composer.setSize(el.clientWidth,el.clientHeight);});observer.observe(el);
       const tick=t=>{
         raf=requestAnimationFrame(tick);const dt=last?Math.min((t-last)/1000,.04):0;last=t;simulation?.update(dt,t);
         if(avatar){
@@ -70,7 +78,7 @@ export default function RealCityView({ location, onStatus }) {
           const offset=new THREE.Vector3(Math.sin(yaw)*6.4,3.2+pitch*2,Math.cos(yaw)*6.4);
           camera.position.lerp(target.clone().add(offset),1-Math.exp(-7*dt));camera.lookAt(target);
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}
-        renderer.render(scene,camera);
+        composer.render();
       };
       raf=requestAnimationFrame(tick);
       return ()=>{
