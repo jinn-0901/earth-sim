@@ -21,7 +21,7 @@ function makeAvatar(scene) {
   scene.add(root); root.userData={legs,arms}; return root;
 }
 function addCinematicAtmosphere(scene, mobileQuality) {
-  const shaftMaterial=new THREE.MeshBasicMaterial({color:"#ffe5b5",transparent:true,opacity:mobileQuality?.018:.026,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
+  const shaftMaterial=new THREE.MeshBasicMaterial({color:"#ffe5b5",transparent:true,opacity:mobileQuality ? .018 : .026,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
   const shaftCount=mobileQuality?1:3;
   for(let i=0;i<shaftCount;i++){
     const shaft=new THREE.Mesh(new THREE.ConeGeometry(mobileQuality?8:11,64,12,1,true),shaftMaterial);
@@ -32,7 +32,7 @@ function addCinematicAtmosphere(scene, mobileQuality) {
   const count=mobileQuality?55:150,positions=new Float32Array(count*3),velocities=[];
   for(let i=0;i<count;i++){positions[i*3]=Math.random()*76-38;positions[i*3+1]=Math.random()*20+2;positions[i*3+2]=Math.random()*76-38;velocities.push([Math.random()*.5-.25,.45+Math.random()*.6,Math.random()*.5-.25]);}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
-  const material=new THREE.PointsMaterial({color:season==="spring"?"#f2cbd4":"#c77a3d",size:season==="spring"?.19:.24,transparent:true,opacity:.78,depthWrite:false,sizeAttenuation:true});
+  const material=new THREE.PointsMaterial({color:season==="spring"?"#f2cbd4":"#c77a3d",size:season==="spring" ? .19 : .24,transparent:true,opacity:.78,depthWrite:false,sizeAttenuation:true});
   const particles=new THREE.Points(geometry,material);particles.frustumCulled=false;scene.add(particles);scene.userData.fallingParticles={geometry,positions,velocities,count};
 }
 function updateCinematicAtmosphere(scene,dt,time) {
