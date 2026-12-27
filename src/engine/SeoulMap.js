@@ -761,7 +761,7 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
     const body=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.56,8,1,true),lanternPaper);body.position.y=1.35;root.add(body);
     const roof=new THREE.Mesh(new THREE.ConeGeometry(.36,.18,8),lanternWood);roof.position.y=1.72;root.add(roof);
     const core=new THREE.Mesh(new THREE.SphereGeometry(.1,7,6),lanternGlow);core.position.y=1.35;root.add(core);
-    if(i<2){const light=new THREE.PointLight(0xffc77f,.45,6,2);light.position.y=1.35;light.userData.nightOnly=true;light.userData.nightIntensity:.9;root.add(light);}
+    if(i<2){const light=new THREE.PointLight(0xffc77f,.45,6,2);light.position.y=1.35;light.userData.nightOnly=true;light.userData.nightIntensity=.9;root.add(light);}
     parent.add(root);
   }
   const poleGeo=new THREE.CylinderGeometry(.045,.075,5.2,7),poleMat=new THREE.MeshStandardMaterial({color:"#424a47",metalness:.55,roughness:.58});
