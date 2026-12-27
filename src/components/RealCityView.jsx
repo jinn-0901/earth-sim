@@ -85,7 +85,7 @@ export default function RealCityView({ location, onStatus }) {
     const r=joystick.current.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy)||1,limit=38;
     move.current.x=clamp(dx/Math.max(len,limit),-1,1);move.current.y=clamp(-dy/Math.max(len,limit),-1,1);
     const knob=joystick.current.querySelector(".stick-knob");
-    if(knob)knob.style.transform=\`translate(calc(-50% + \${move.current.x*34}px),calc(-50% + \${-move.current.y*34}px))\`;
+    if(knob)knob.style.transform=`translate(calc(-50% + ${move.current.x*34}px),calc(-50% + ${-move.current.y*34}px))`;
   };
   const resetStick=()=>{move.current.x=0;move.current.y=0;const knob=joystick.current?.querySelector(".stick-knob");if(knob)knob.style.transform="translate(-50%,-50%)";};
   return <div className="real-city-host standalone-world" ref={host} aria-label="3D 도시 오픈월드">
