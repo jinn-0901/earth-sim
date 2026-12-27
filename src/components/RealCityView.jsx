@@ -44,7 +44,7 @@ function addBuilding(scene,w,o,i){
  if(!Number.isFinite(area)||Math.abs(area)<12||Math.abs(area)>30000)return;
  const tags=w.tags||{},levels=Number(tags["building:levels"]),tagHeight=parseFloat(tags.height);
  const height=clamp(Number.isFinite(tagHeight)&&tagHeight>3?tagHeight:(Number.isFinite(levels)&&levels>0?clamp(levels,1,30)*3.05:(2+(i%4))*3.05),4,90);
- const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],p[1]):shape.moveTo(p[0],p[1]));shape.closePath();
+ const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));shape.closePath();
  const wallGeo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
  wallGeo.rotateX(-Math.PI/2);wallGeo.computeVertexNormals();
  const wall=new THREE.Mesh(wallGeo,buildingMaterial(i,tags));wall.position.y=.025;scene.add(wall);
