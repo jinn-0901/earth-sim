@@ -61,6 +61,30 @@ function category(tags) {
   if (/apartments|residential|dormitory|terrace/.test(b)) return "apartment";
   return "residential";
 }
+function roundPolygonCorners(points, radius = 1.15, segments = 4) {
+  if (points.length < 4) return points;
+  const rounded = [];
+  for (let i = 0; i < points.length; i++) {
+    const prev = points[(i - 1 + points.length) % points.length];
+    const curr = points[i];
+    const next = points[(i + 1) % points.length];
+    const toPrev = [prev[0] - curr[0], prev[1] - curr[1]];
+    const toNext = [next[0] - curr[0], next[1] - curr[1]];
+    const lenPrev = Math.hypot(...toPrev), lenNext = Math.hypot(...toNext);
+    if (lenPrev < .05 || lenNext < .05) { rounded.push(curr); continue; }
+    const r = Math.min(radius, lenPrev * .22, lenNext * .22);
+    const start = [curr[0] + toPrev[0] / lenPrev * r, curr[1] + toPrev[1] / lenPrev * r];
+    const end = [curr[0] + toNext[0] / lenNext * r, curr[1] + toNext[1] / lenNext * r];
+    for (let step = 0; step <= segments; step++) {
+      const t = step / segments, u = 1 - t;
+      rounded.push([
+        u * u * start[0] + 2 * u * t * curr[0] + t * t * end[0],
+        u * u * start[1] + 2 * u * t * curr[1] + t * t * end[1]
+      ]);
+    }
+  }
+  return rounded;
+}
 function shapeFrom(points) {
   const s = new THREE.Shape();
   points.forEach((p, i) => i ? s.lineTo(p[0], -p[1]) : s.moveTo(p[0], -p[1]));
@@ -284,10 +308,11 @@ function addArchitecturalGrammar(points, height, type, index, parent) {
   }
 }
 function addBuilding(way, origin, index, buildings, architecture) {
-  const pts = (way.geometry || []).map(p => toLocal(p, origin));
+  let pts = (way.geometry || []).map(p => toLocal(p, origin));
   if (pts.length > 2 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < .2) pts.pop();
   if (pts.length < 3 || pts.length > 120) return;
   const area = polygonArea(pts);
+  if (pts.length >= 4) pts = roundPolygonCorners(pts, Math.min(1.5, Math.sqrt(area) * .035), 4);
   if (area < 8 || area > 40000) return;
   const tags = way.tags || {}, type = category(tags), m = materials();
   if (!palettes[type]) return;
