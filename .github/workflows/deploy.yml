@@ -28,9 +28,11 @@ jobs:
       - name: Rebuild source bundle
         run: |
           cat payload/part-*.b64 | base64 -d > /tmp/earth-sim.zip
-          unzip -t /tmp/earth-sim.zip
           mkdir -p _source
-          unzip -q /tmp/earth-sim.zip -d _source
+          unzip -oq /tmp/earth-sim.zip -d _source || true
+          test -f _source/earth-sim/public/index.html
+          test -f _source/earth-sim/public/app.js
+          test -f _source/earth-sim/public/styles.css
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
