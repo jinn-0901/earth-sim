@@ -2,6 +2,7 @@ import {useEffect,useRef} from "react";
 import * as THREE from "three";
 
 const API="https://overpass-api.de/api/interpreter";
+const ELEVATION_API="https://api.open-meteo.com/v1/elevation";
 const ROAD={motorway:[13,"#454a4b"],trunk:[11,"#505657"],primary:[9,"#595f60"],secondary:[7,"#666b6b"],tertiary:[6,"#737777"],residential:[5,"#7d817f"],unclassified:[4.5,"#7d817f"],service:[3.5,"#888b87"],footway:[2.1,"#c8c1b2"],pedestrian:[4,"#c8c1b2"],path:[1.8,"#b9b19f"]};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const xy=(p,o)=>[(p.lon-o[0])*111320*Math.cos(o[1]*Math.PI/180),-(p.lat-o[1])*111320];
@@ -187,6 +188,32 @@ function person(scene,i,player=false){
   add(new THREE.BoxGeometry(.13,.09,.22),new THREE.MeshStandardMaterial({color:"#343331"}),s*.11,.12,-.03);
  }
  g.userData={arms,legs};scene.add(g);return g;
+}
+async function loadTerrain(scene,origin,latSpan,lonSpan,signal){
+ const rows=9,cols=9,latitudes=[],longitudes=[];
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){latitudes.push(origin[1]+latSpan-r/(rows-1)*latSpan*2);longitudes.push(origin[0]-lonSpan+c/(cols-1)*lonSpan*2);}
+ const params=new URLSearchParams({latitude:latitudes.join(","),longitude:longitudes.join(",")});
+ const response=await fetch(ELEVATION_API+"?"+params.toString(),{signal});if(!response.ok)throw Error("Elevation request failed");
+ const values=(await response.json()).elevation;if(!Array.isArray(values)||values.length!==81||values.some(v=>!Number.isFinite(v)))throw Error("Invalid elevation grid");
+ const minX=-lonSpan*111320*Math.cos(origin[1]*Math.PI/180),maxX=-minX,minZ=-latSpan*111320,maxZ=-minZ,base=values[40],scale=.82;
+ const terrain={heightForElevation:e=>(e-base)*scale,heightAt(x,z){
+  const u=clamp((x-minX)/(maxX-minX)*8,0,8),v=clamp((z-minZ)/(maxZ-minZ)*8,0,8),x0=Math.floor(u),z0=Math.floor(v),x1=Math.min(8,x0+1),z1=Math.min(8,z0+1),tx=u-x0,tz=v-z0;
+  const a=values[z0*9+x0]*(1-tx)+values[z0*9+x1]*tx,b=values[z1*9+x0]*(1-tx)+values[z1*9+x1]*tx;return (a*(1-tz)+b*tz-base)*scale;
+ }};
+ const n=40,positions=[],indices=[],colors=[];
+ for(let r=0;r<=n;r++)for(let c=0;c<=n;c++){const x=minX+(maxX-minX)*c/n,z=minZ+(maxZ-minZ)*r/n,y=terrain.heightAt(x,z),shade=clamp(.68+y/260,.45,.9);positions.push(x,y,z);colors.push(.38*shade,.48*shade,.29*shade);if(r<n&&c<n){const a=r*(n+1)+c,b=a+1,d=(r+1)*(n+1)+c,e=d+1;indices.push(a,d,b,b,d,e);}}
+ const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
+ scene.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})));
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(1500,1500),new THREE.MeshStandardMaterial({color:"#aeb19b",roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.y=Math.min(...values.map(terrain.heightForElevation))-5;scene.add(floor);return terrain;
+}
+function addWater(scene,w,o,terrain){
+ const pts=(w.geometry||[]).map(p=>xy(p,o));if(pts.length<2)return;const tags=w.tags||{},closed=pts.length>3&&Math.hypot(pts[0][0]-pts[pts.length-1][0],pts[0][1]-pts[pts.length-1][1])<2;
+ const mat=new THREE.MeshStandardMaterial({color:"#438da5",roughness:.22,metalness:.12,transparent:true,opacity:.94,side:THREE.DoubleSide});
+ if(closed&&(tags.natural==="water"||tags.water||tags.landuse==="reservoir"||tags.waterway==="riverbank")){
+  const ring=pts.slice(0,-1);if(ring.length<3)return;const shape=new THREE.Shape();ring.forEach((p,i)=>i?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));shape.closePath();
+  const geo=new THREE.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);const level=ring.reduce((sum,p)=>sum+terrain.heightAt(p[0],p[1]),0)/ring.length;const mesh=new THREE.Mesh(geo,mat);mesh.position.y=level+.18;scene.add(mesh);return;
+ }
+ if(["river","stream","canal"].includes(tags.waterway)){const width=tags.waterway==="stream"?3.5:tags.waterway==="canal"?8:13;const level=pts.reduce((sum,p)=>sum+terrain.heightAt(p[0],p[1]),0)/pts.length;ribbon(scene,pts,width,level+.2,"#438da5");}
 }
 export default function RealCityView({location,onStatus}){
  const host=useRef(null),move=useRef({x:0,y:0}),joystick=useRef(null);
