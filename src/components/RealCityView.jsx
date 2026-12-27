@@ -25,7 +25,7 @@ export default function RealCityView({ location, onStatus }) {
   useEffect(() => {
     const worldLocation = { lat, lon, label };
     const el=host.current; if(!el)return;
-    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false;
+    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null;
     const abort=new AbortController();
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#aabfca"); scene.fog=new THREE.FogExp2("#aabfca",.00072);
@@ -41,12 +41,12 @@ export default function RealCityView({ location, onStatus }) {
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
-          if(disposed||!result)return;avatar=makeAvatar(scene);
+          if(disposed||!result)return;avatar=makeAvatar(scene);simulation=result.simulation;
           const spawnRoad=result.roads.find(r=>r.width>=4);
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
           avatar.position.set(spawn[0]+2,0,spawn[1]+2);
           loading.remove();
-          onStatus?.(label+" · 건물 "+result.buildingCount+"개 · 도로 "+result.roadCount+"개");
+          onStatus?.(label+" · 건물 "+result.buildingCount+"개 · 도로 "+result.roadCount+"개 · "+(result.terrainInfo?.hasElevation?"실제 지형 고도":"지형 모델"));
         }).catch(error=>{
           if(error.name==="AbortError"||disposed)return;
           loading.textContent="도시 데이터를 불러오지 못했습니다.";onStatus?.(error.message||"도시 데이터 로딩 실패");
@@ -60,7 +60,7 @@ export default function RealCityView({ location, onStatus }) {
       window.addEventListener("keydown",keydown);window.addEventListener("keyup",keyup);
       observer=new ResizeObserver(()=>{if(!el.clientWidth||!el.clientHeight)return;camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);});observer.observe(el);
       const tick=t=>{
-        raf=requestAnimationFrame(tick);const dt=last?Math.min((t-last)/1000,.04):0;last=t;
+        raf=requestAnimationFrame(tick);const dt=last?Math.min((t-last)/1000,.04):0;last=t;simulation?.update(dt,t);
         if(avatar){
           const m=move.current,mag=Math.hypot(m.x,m.y)||1,n=mag>1?1/mag:1,speed=(m.fast?13:7.2)*dt;
           const dx=(-Math.sin(yaw)*m.y+Math.cos(yaw)*m.x)*speed*n,dz=(-Math.cos(yaw)*m.y-Math.sin(yaw)*m.x)*speed*n;
