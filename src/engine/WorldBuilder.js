@@ -894,9 +894,9 @@ export async function buildCity(scene, location, signal, status) {
   const ground = new THREE.Group(), parks = new THREE.Group(), architecture = new THREE.Group();
   scene.add(ground, parks, architecture);
   const roads = [], buildings = [];
-  roadsData.slice(0, 850).forEach(w => addRoad(w, location, roads, ground));
-  ways.filter(w => w.tags?.leisure || w.tags?.landuse || w.tags?.natural === "wood").slice(0, 120).forEach(w => addPark(w, location, parks));
-  buildingData.slice(0, 1000).forEach((w, i) => addBuilding(w, location, i, buildings, architecture));
+  roadsData.slice(0, mobileQuality ? 280 : 850).forEach(w => addRoad(w, location, roads, ground));
+  ways.filter(w => w.tags?.leisure || w.tags?.landuse || w.tags?.natural === "wood").slice(0, mobileQuality ? 40 : 120).forEach(w => addPark(w, location, parks));
+  buildingData.slice(0, mobileQuality ? 320 : 1000).forEach((w, i) => addBuilding(w, location, i, buildings, architecture));
   const mappedObjects=addOSMStreetObjects(scene,data.elements||[],location);
   if(mappedObjects.treeCount<50)addTrees(scene, roads, parks, buildings, mobileQuality);
   const transitCount=addTransitFeatures(scene,data.elements||[],location);
@@ -913,7 +913,7 @@ export async function buildCity(scene, location, signal, status) {
   const simulation = { update(dt,time) { trafficSimulation.update(dt,time); railSimulation.update(dt); } };
   const water = ways.filter(w => w.tags?.natural === "water" || w.tags?.water || w.tags?.waterway);
   const koiSimulations=[];
-  water.slice(0, mobileQuality ? 8 : 24).forEach((w, waterIndex) => {
+  water.slice(0, mobileQuality ? 5 : 24).forEach((w, waterIndex) => {
     const pts = (w.geometry || []).map(p => toLocal(p, location));
     if (pts.length < 3) return;
     const koi=addKoiToPond(scene,pts,mobileQuality,waterIndex);
