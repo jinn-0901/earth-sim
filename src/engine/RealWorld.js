@@ -76,16 +76,47 @@ export function applyRealWorld(scene, location, city, signal, onStatus) {
     const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
     const fog = code === 45 || code === 48;
 
-    let sky = { day: "#8ec5f0", dusk: "#6a5a8c", night: "#101830" }[phase];
-    if (phase !== "night" && (c.cloud_cover > 70 || rain || snow || fog)) sky = "#8d97a6";
-    scene.background.set(sky); scene.fog.color.set(sky);
-    scene.fog.density = fog ? .012 : rain || snow ? .0045 : .0018;
+    let skyColor = { day: "#8eb6cf", dusk: "#6a5364", night: "#080f1c" }[phase];
+    if (phase !== "night" && (c.cloud_cover > 70 || rain || snow || fog)) skyColor = "#89949d";
+    scene.background.set(skyColor); scene.fog.color.set(skyColor);
+    scene.fog.density = fog ? .009 : rain || snow ? .0038 : .00125;
 
-    const light = { day: [2, 2.2], dusk: [1.3, .8], night: [.8, .2] }[phase];
+    const sunrise = Date.parse(w.daily.sunrise[0]), sunset = Date.parse(w.daily.sunset[0]);
+    const dayLength = Math.max(1, sunset - sunrise);
+    const daylight = Math.max(0, Math.min(1, (now - sunrise) / dayLength));
+    const elevation = phase === "night"
+      ? (now < sunrise ? -Math.min(18, (sunrise - now) / 60000 * .18) : -Math.min(18, (now - sunset) / 60000 * .18))
+      : phase === "dusk" ? 2 + Math.sin(daylight * Math.PI) * 8 : 8 + Math.sin(daylight * Math.PI) * 67;
+    const azimuth = -Math.PI * .78 + daylight * Math.PI * 1.55;
+    const sunDirection = new THREE.Vector3(
+      Math.cos(azimuth) * Math.cos(THREE.MathUtils.degToRad(elevation)),
+      Math.sin(THREE.MathUtils.degToRad(elevation)),
+      Math.sin(azimuth) * Math.cos(THREE.MathUtils.degToRad(elevation))
+    ).normalize();
+    const skyDome = scene.userData.worldSky;
+    if (skyDome) {
+      skyDome.material.uniforms.sunPosition.value.copy(sunDirection);
+      skyDome.material.uniforms.turbidity.value = fog ? 10 : c.cloud_cover > 75 ? 7 : rain ? 8 : 3.2;
+      skyDome.material.uniforms.rayleigh.value = phase === "dusk" ? 3.2 : 2.4;
+      skyDome.material.uniforms.mieCoefficient.value = fog ? .012 : rain ? .008 : .0045;
+    }
+    const sunLight = scene.userData.worldSun;
+    if (sunLight) {
+      sunLight.position.copy(sunDirection).multiplyScalar(320);
+      sunLight.intensity = phase === "night" ? 0 : phase === "dusk" ? .72 : (c.cloud_cover > 75 ? 1.05 : 2.15);
+    }
+    if (scene.userData.worldStars) scene.userData.worldStars.visible = phase === "night" && c.cloud_cover < 55;
+    const light = { day: [1.35, 1], dusk: [.78, .6], night: [.28, .08] }[phase];
     scene.traverse(o => {
       if (o.isHemisphereLight) o.intensity = light[0];
-      if (o.isDirectionalLight) o.intensity = light[1] * (c.cloud_cover > 70 ? .4 : 1);
-      if (o.material?.emissiveMap) o.material.emissiveIntensity = phase === "day" ? .12 : .95;
+      if (o.isDirectionalLight && o.name !== "world-sun") o.intensity = light[1] * (c.cloud_cover > 70 ? .45 : 1);
+      const materials = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      materials.forEach(m => {
+        if (m.emissiveMap) m.emissiveIntensity = phase === "day" ? .08 : phase === "dusk" ? .75 : 1.8;
+        if (m.userData?.nightGlow) m.emissiveIntensity = phase === "night" ? 1.8 : phase === "dusk" ? .65 : .02;
+        if (m.userData?.waterShader) m.userData.waterShader.uniforms.uTime.value = now / 1000;
+      });
+      if (o.isPointLight && o.userData.nightOnly) o.intensity = phase === "night" ? o.userData.nightIntensity : phase === "dusk" ? o.userData.nightIntensity * .38 : 0;
     });
     city.architecture.traverse(o => {
       if (o.material?.color?.getHexString() === "dce4f2") o.userData.roof = true;
