@@ -38,3 +38,19 @@ npm start
 - NPC 대화는 브라우저에서 실행되는 로컬 시뮬레이션 응답입니다. 실제 생성형 AI 대화를 연결하려면 API 키를 브라우저에 노출하지 않는 별도 백엔드가 필요합니다.
 - NPC는 실제 거주자가 아닌 가상 데이터이며, 현재는 일부 주요 도시에 데모 인물이 생성됩니다.
 - 지도 타일과 글꼴을 불러오려면 인터넷 연결이 필요합니다.
+
+
+## Unreal Engine 5 project
+
+A native Unreal Engine project is included at `Unreal/EarthSim/EarthSim.uproject`.
+
+- Engine target: Unreal Engine 5.4
+- Rendering configuration: Lumen GI, Lumen reflections, Virtual Shadow Maps, temporal anti-aliasing, sky atmosphere support and ambient occlusion.
+- Runtime city data: the C++ `AEarthSimCityActor` requests OpenStreetMap building footprints and road geometry from Overpass, then builds procedural mesh sections in Unreal.
+- Location can be changed on the actor's `Latitude` and `Longitude` properties; the default center is Seongsu-dong, Seoul.
+- The project uses Unreal centimeters internally and converts OSM geographic coordinates from meters.
+- Procedural mesh materials are exposed as actor properties so a project-specific PBR material set can be assigned in the Unreal Editor.
+
+Open `Unreal/EarthSim/EarthSim.uproject` with Unreal Engine 5.4, allow the C++ project to generate/build its IDE files, then launch the editor. The native Unreal project is source-scaffolded in this repository; it has **not** been compiled or packaged in this environment because the Unreal Engine toolchain is not installed here.
+
+The GitHub Pages site remains the browser version and continues to use Three.js. Unreal Engine is a separate native target; it cannot run directly inside GitHub Pages without a separately hosted Pixel Streaming setup or a packaged client.
