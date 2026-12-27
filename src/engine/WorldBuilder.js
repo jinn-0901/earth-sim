@@ -1,7 +1,42 @@
 import * as THREE from "three";
 import { loadSeoulMap } from "./SeoulMap";
 
-const OVERPASS = "https://overpass-api.de/api/interpreter";
+const OVERPASS_ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter"
+];
+async function fetchOverpass(query, signal) {
+  let lastError;
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(() => controller.abort(), 18000);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: "data=" + encodeURIComponent(query),
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error(`지도 서버 응답 오류 (${response.status})`);
+      const result = await response.json();
+      if (!Array.isArray(result.elements)) throw new Error("지도 서버 데이터 형식이 올바르지 않습니다.");
+      return result;
+    } catch (error) {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+  }
+  throw new Error(lastError?.name === "AbortError"
+    ? "지도 데이터 서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요."
+    : "지도 데이터 서버에 연결하지 못했습니다. 네트워크 또는 지도 서버 상태를 확인해 주세요.");
+}
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toLocal = (p, origin) => [
   (p.lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180),
@@ -544,18 +579,18 @@ function addTransitFeatures(scene,elements,origin,groundHeightAt=()=>0){
 export async function buildCity(scene, location, signal, status) {
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
-  const query = `[out:json][timeout:45];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox});way["railway"~"station|halt|tram_stop|subway|rail|light_rail|tram"](${bbox});node["railway"~"subway_entrance|station|halt"](${bbox});node["natural"="tree"](${bbox});node["public_transport"="station"](${bbox});node["highway"~"street_lamp|bus_stop|traffic_signals"](${bbox});node["amenity"="bus_station"](${bbox}););out body geom;`;
+  const query = `[out:json][timeout:25];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox});way["railway"~"station|halt|tram_stop|subway|rail|light_rail|tram"](${bbox});node["railway"~"subway_entrance|station|halt"](${bbox});node["natural"="tree"](${bbox});node["public_transport"="station"](${bbox});node["highway"~"street_lamp|bus_stop|traffic_signals"](${bbox});node["amenity"="bus_station"](${bbox}););out body geom;`;
   const isSeoul = location.lat >= 36.86 && location.lat <= 38.32 && location.lon >= 126.23 && location.lon <= 127.86;
   let data;
   let seoulMap = null;
   if (isSeoul) {
     const [mapResult, osmResult] = await Promise.allSettled([
       loadSeoulMap(scene, location, signal, status),
-      fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query), signal })
+      fetchOverpass(query, signal)
     ]);
     if (signal.aborted) return null;
     if (mapResult.status === "fulfilled") seoulMap = mapResult.value;
-    if (osmResult.status === "fulfilled" && osmResult.value.ok) data = await osmResult.value.json();
+    if (osmResult.status === "fulfilled") data = osmResult.value;
     if (seoulMap) {
       const roadsData = (data?.elements || []).filter(w => w.tags?.highway);
       const widths = { motorway: 15, trunk: 13, primary: 11, secondary: 9, tertiary: 7, residential: 6.2, unclassified: 5.5, service: 4.2, living_street: 5, pedestrian: 4.5, footway: 2.1, path: 1.8, cycleway: 2.4 };
@@ -572,9 +607,7 @@ export async function buildCity(scene, location, signal, status) {
     }
   }
   if (!data) {
-    const response = await fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query), signal });
-    if (!response.ok) throw new Error("지도 데이터 서버에 연결하지 못했습니다.");
-    data = await response.json();
+    data = await fetchOverpass(query, signal);
   }
   if (signal.aborted) return null;
   status?.("도시 형태와 건축물 구성 중");

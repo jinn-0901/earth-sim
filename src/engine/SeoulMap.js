@@ -77,10 +77,16 @@ async function fetchChunk(ix, iz, signal) {
   const url = `${DATASET}/${ix}/c_${ix}_${iz}.bin.gz`;
   const response = await fetch(url, { signal });
   if (!response.ok) return null;
-  if (typeof DecompressionStream === "undefined") throw new Error("이 브라우저는 gzip 압축 해제를 지원하지 않습니다.");
-  const compressed = await response.arrayBuffer();
-  const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
-  const buffer = await new Response(stream).arrayBuffer();
+  const payload = await response.arrayBuffer();
+  const bytes = new Uint8Array(payload);
+  // Some CDNs transparently decompress HTTP responses even when the asset URL ends in .gz.
+  const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+  let buffer = payload;
+  if (isGzip) {
+    if (typeof DecompressionStream === "undefined") throw new Error("이 브라우저는 gzip 압축 해제를 지원하지 않습니다.");
+    const stream = new Blob([payload]).stream().pipeThrough(new DecompressionStream("gzip"));
+    buffer = await new Response(stream).arrayBuffer();
+  }
   return parseChunk(buffer, ix, iz);
 }
 
