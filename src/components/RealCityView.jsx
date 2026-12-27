@@ -21,7 +21,7 @@ const COORDS = {
   }
 };
 
-export default function RealCityView({ apiKey, city, district, onStatus }) {
+export default function RealCityView({ apiKey, ionToken, city, district, onStatus }) {
   const hostRef = useRef(null);
   const viewerRef = useRef(null);
   const keysRef = useRef({});
@@ -43,12 +43,14 @@ export default function RealCityView({ apiKey, city, district, onStatus }) {
         return;
       }
       try {
+        Cesium.Ion.defaultAccessToken = ionToken;
         viewer = new Cesium.Viewer(hostRef.current, {
           animation: false, timeline: false, baseLayerPicker: false,
           geocoder: false, homeButton: false, sceneModePicker: false,
           navigationHelpButton: false, fullscreenButton: false,
           infoBox: false, selectionIndicator: false, baseLayer: false,
           terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+          globe: false, geocoder: Cesium.IonGeocodeProviderType.GOOGLE,
           requestRenderMode: false, maximumRenderTimeChange: Infinity
         });
         viewerRef.current = viewer;
@@ -62,7 +64,10 @@ export default function RealCityView({ apiKey, city, district, onStatus }) {
           destination: Cesium.Cartesian3.fromDegrees(lon, lat, 115),
           orientation: { heading: Cesium.Math.toRadians(15), pitch: Cesium.Math.toRadians(-12), roll: 0 }
         });
-        tileset = await Cesium.createGooglePhotorealistic3DTileset({ key: apiKey }, { showCreditsOnScreen: true });
+        tileset = await Cesium.createGooglePhotorealistic3DTileset(
+          { key: apiKey, onlyUsingWithGoogleGeocoder: true },
+          { showCreditsOnScreen: true }
+        );
         if (cancelled) { tileset.destroy(); viewer.destroy(); return; }
         viewer.scene.primitives.add(tileset);
         onStatus(city + " " + district + " 실사 3D 도시 로딩 완료");
@@ -105,7 +110,7 @@ export default function RealCityView({ apiKey, city, district, onStatus }) {
       if (viewer && !viewer.isDestroyed()) viewer.destroy();
       viewerRef.current = null;
     };
-  }, [apiKey, onStatus]);
+  }, [apiKey, ionToken, onStatus]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
