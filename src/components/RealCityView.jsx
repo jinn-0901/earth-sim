@@ -2,7 +2,6 @@ import {useEffect,useRef} from "react";
 import * as THREE from "three";
 
 const API="https://overpass-api.de/api/interpreter";
-const WALLS=["#d8c9b2","#c8b9a5","#c5c9c5","#d5cfc1","#bd8d72","#b9c3c2","#e0d7c5","#b8a58f","#d2b8a0"];
 const ROAD={motorway:[13,"#555a5a"],trunk:[11,"#626563"],primary:[9,"#6d6e68"],secondary:[7,"#77776f"],tertiary:[6,"#858278"],residential:[5,"#918d81"],unclassified:[4.5,"#918d81"],service:[3.5,"#9b9689"],footway:[2.1,"#c8c1b2"],pedestrian:[4,"#c8c1b2"],path:[1.8,"#b9b19f"]};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const xy=(p,o)=>[(p.lon-o[0])*111320*Math.cos(o[1]*Math.PI/180),-(p.lat-o[1])*111320];
