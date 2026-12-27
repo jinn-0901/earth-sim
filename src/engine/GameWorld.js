@@ -27,7 +27,7 @@ export class GameWorld {
     this.isDriving = false;
     this.speed = 0;
     this.playerPosition = new THREE.Vector3(0, 0, 7);
-    this.playerYaw = Math.PI;
+    this.playerYaw = 0;
     this.npcs = [];
     this.buildings = [];
     this.createLights();
