@@ -78,7 +78,7 @@ export function applyRealWorld(scene, location, city, signal, onStatus) {
     const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
     const fog = code === 45 || code === 48;
 
-    let skyColor = { day: "#8eb6cf", dusk: "#6a5364", night: "#080f1c" }[phase];
+    let skyColor = { day: "#8eb6cf", dusk: "#6a5364", night: "#101a25" }[phase];
     if (phase !== "night" && (c.cloud_cover > 70 || rain || snow || fog)) skyColor = "#89949d";
     scene.background.set(skyColor); scene.fog.color.set(skyColor);
     scene.fog.density = fog ? .009 : rain || snow ? .0038 : .00125;
@@ -108,17 +108,17 @@ export function applyRealWorld(scene, location, city, signal, onStatus) {
       sunLight.intensity = phase === "night" ? 0 : phase === "dusk" ? .72 : (c.cloud_cover > 75 ? 1.05 : 2.15);
     }
     if (scene.userData.worldStars) scene.userData.worldStars.visible = phase === "night" && c.cloud_cover < 55;
-    const light = { day: [1.35, 1], dusk: [.78, .6], night: [.28, .08] }[phase];
+    const light = { day: [1.5, 1], dusk: [1.0, .62], night: [.72, .22] }[phase];
     scene.traverse(o => {
       if (o.isHemisphereLight) o.intensity = light[0];
       if (o.isDirectionalLight && o.name !== "world-sun") o.intensity = light[1] * (c.cloud_cover > 70 ? .45 : 1);
       const materials = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
       materials.forEach(m => {
-        if (m.emissiveMap) m.emissiveIntensity = phase === "day" ? .08 : phase === "dusk" ? .75 : 1.8;
+        if (m.emissiveMap) m.emissiveIntensity = phase === "day" ? .04 : phase === "dusk" ? .32 : .62;
         if (m.userData?.nightGlow) m.emissiveIntensity = phase === "night" ? 1.8 : phase === "dusk" ? .65 : .02;
         if (m.userData?.waterShader) m.userData.waterShader.uniforms.uTime.value = now / 1000;
       });
-      if (o.isPointLight && o.userData.nightOnly) o.intensity = phase === "night" ? o.userData.nightIntensity : phase === "dusk" ? o.userData.nightIntensity * .38 : 0;
+      if (o.isPointLight && o.userData.nightOnly) o.intensity = phase === "night" ? o.userData.nightIntensity * .62 : phase === "dusk" ? o.userData.nightIntensity * .3 : 0;
     });
     city.architecture.traverse(o => {
       if (o.material?.color?.getHexString() === "dce4f2") o.userData.roof = true;
