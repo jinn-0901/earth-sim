@@ -5,6 +5,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildCity } from "../engine/WorldBuilder";
+import { applyRealWorld } from "../engine/RealWorld";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function makeAvatar(scene) {
@@ -29,7 +30,7 @@ export default function RealCityView({ location, onStatus }) {
   useEffect(() => {
     const worldLocation = { lat, lon, label };
     const el=host.current; if(!el)return;
-    let renderer,composer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null;
+    let renderer,composer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null;
     const abort=new AbortController();
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#35406b"); scene.fog=new THREE.FogExp2("#35406b",.0022);
@@ -49,7 +50,7 @@ export default function RealCityView({ location, onStatus }) {
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
-          if(disposed||!result)return;avatar=makeAvatar(scene);simulation=result.simulation;
+          if(disposed||!result)return;avatar=makeAvatar(scene);simulation=result.simulation;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
           const spawnRoad=result.roads.find(r=>r.width>=4);
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
           avatar.position.set(spawn[0]+2,0,spawn[1]+2);
@@ -78,6 +79,7 @@ export default function RealCityView({ location, onStatus }) {
           const offset=new THREE.Vector3(Math.sin(yaw)*6.4,3.2+pitch*2,Math.cos(yaw)*6.4);
           camera.position.lerp(target.clone().add(offset),1-Math.exp(-7*dt));camera.lookAt(target);
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}
+        realWorld?.update(dt,camera);
         composer.render();
       };
       raf=requestAnimationFrame(tick);
@@ -98,7 +100,7 @@ export default function RealCityView({ location, onStatus }) {
   };
   const resetStick=()=>{move.current.x=0;move.current.y=0;const knob=joystick.current?.querySelector(".stick-knob");if(knob)knob.style.transform="translate(-50%,-50%)";};
   return <div className="real-city-host standalone-world" ref={host} aria-label="3D 도시 오픈월드">
-    <div className="world-attribution">© OpenStreetMap contributors · 실제 도로 및 건물 외곽선 데이터</div>
+    <div className="world-attribution">© OpenStreetMap contributors · 실제 도로 및 건물 외곽선 데이터 · 날씨: Open-Meteo</div>
     <div className="touch-pad" ref={joystick} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setStick(e);}} onPointerMove={e=>{if(e.buttons)setStick(e);}} onPointerUp={resetStick} onPointerCancel={resetStick} onLostPointerCapture={resetStick}><div className="stick-ring"><div className="stick-knob"/></div></div>
     <button className="run-button" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move.current.fast=1;}} onPointerUp={()=>move.current.fast=0} onPointerCancel={()=>move.current.fast=0} onLostPointerCapture={()=>move.current.fast=0}>달리기</button>
   </div>;
