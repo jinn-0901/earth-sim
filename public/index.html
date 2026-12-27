@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090f18" />
+  <title>EARTH SIM — A Living World</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <link href="./styles.css" rel="stylesheet" />
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="EARTH SIM 홈"><span class="brand-mark">E</span><span>EARTH<span class="brand-light">SIM</span></span></a>
+      <div class="world-status"><span class="live-dot"></span><span>WORLD SIMULATION</span><span class="status-divider"></span><span id="worldClock">14:32:08 UTC</span></div>
+      <div class="top-actions"><span class="mode-pill" id="aiMode">LOCAL SIM</span><button class="icon-button" id="helpButton" title="도움말">?</button></div>
+    </header>
+
+    <section class="workspace">
+      <aside class="left-panel panel">
+        <div class="panel-heading"><div><div class="eyebrow">WORLD EXPLORER</div><h1>세계 탐색</h1></div><span class="tiny-live">LIVE</span></div>
+        <label class="search-box"><span>⌕</span><input id="placeSearch" placeholder="도시 또는 NPC 검색" autocomplete="off"><kbd>↵</kbd></label>
+        <div class="section-label">주요 도시</div>
+        <div class="city-list" id="cityList"></div>
+        <div class="panel-divider"></div>
+        <div class="section-row"><div class="section-label">가상 인구</div><span class="muted" id="populationCount">1,024명</span></div>
+        <div class="population-card"><div class="population-number" id="populationNumber">1,024</div><div class="population-caption">시뮬레이션에 등록된 가상 인물</div><div class="population-bar"><i></i></div><div class="population-foot"><span>활동 중 <b id="activeCount">286</b></span><span>휴식 중 <b id="restCount">738</b></span></div></div>
+        <div class="section-row filter-row"><div class="section-label">지도 표시</div></div>
+        <label class="toggle-line"><span><i class="legend-dot people"></i>NPC 위치</span><input type="checkbox" id="showPeople" checked><i class="switch"></i></label>
+        <label class="toggle-line"><span><i class="legend-dot city"></i>도시 표시</span><input type="checkbox" id="showCities" checked><i class="switch"></i></label>
+        <div class="left-bottom"><span class="muted">EARTH SIM <b>v0.1.0</b></span><span class="muted">가상 세계 · 실험 버전</span></div>
+      </aside>
+
+      <section class="map-stage">
+        <div id="map" aria-label="전 세계 3D 지도"></div>
+        <div class="map-vignette"></div>
+        <div class="map-top-controls"><div class="location-chip"><span class="pin-mini">⌖</span><span id="currentLocation">지구 전체</span></div><div class="map-control-group"><button id="globeButton" class="map-button active" title="지구본 보기">◎</button><button id="flatButton" class="map-button" title="평면 지도">▤</button></div></div>
+        <div class="map-bottom-left"><div class="coordinate-readout"><span class="coord-label">CENTER COORDINATES</span><b id="coordinates">0.000° N · 0.000° E</b></div><div class="map-attribution">Map data © OpenStreetMap · OpenFreeMap</div></div>
+        <div class="map-bottom-right"><button class="round-map-button" id="zoomIn" title="확대">+</button><button class="round-map-button" id="zoomOut" title="축소">−</button><button class="round-map-button" id="resetView" title="초기 위치">⌂</button></div>
+        <div class="map-hint">드래그하여 지구를 회전하고 휠로 확대하세요</div>
+      </section>
+
+      <aside class="right-panel panel" id="rightPanel">
+        <div class="panel-heading"><div><div class="eyebrow">CITIZEN PROFILE</div><h2>가상 인물</h2></div><button class="close-panel" id="closeProfile" title="패널 닫기">×</button></div>
+        <div id="emptyProfile" class="empty-profile"><div class="empty-orbit"><span>◎</span></div><h3>인물을 선택하세요</h3><p>지도에서 사람 마커를 선택하면<br>그 사람의 일상과 정보를 볼 수 있어요.</p><div class="empty-tip">도시를 확대하면 더 많은 인물을<br>발견할 수 있습니다.</div></div>
+        <div id="profileContent" class="profile-content hidden">
+          <div class="profile-cover"><div class="avatar-large" id="npcAvatar">JM</div><div class="profile-presence"><i></i><span id="npcState">활동 중</span></div></div>
+          <div class="profile-identity"><h3 id="npcName">이름</h3><div class="profile-subtitle" id="npcSubtitle">직업 · 도시</div><p class="personality-quote" id="npcBio"></p></div>
+          <div class="profile-stats"><div><span>나이</span><b id="npcAge">28세</b></div><div><span>성격</span><b id="npcPersonality">차분함</b></div><div><span>관심사</span><b id="npcHobby">독서</b></div></div>
+          <div class="profile-section"><div class="section-row"><div class="section-label">현재 상황</div><span class="muted" id="npcTime">오후</span></div><div class="activity-card"><span class="activity-icon" id="activityIcon">⌂</span><div><b id="npcActivity">집에서 휴식 중</b><small id="npcActivityDetail">오늘의 일상을 보내고 있어요.</small></div></div></div>
+          <div class="profile-section"><div class="section-label">장기 목표</div><div class="goal-card" id="npcGoal">새로운 기술을 배우고 싶어요.</div></div>
+          <div class="profile-section chat-section"><div class="section-row"><div class="section-label">직접 대화하기</div><span class="ai-tag">AI CONVERSATION</span></div><div class="chat-log" id="chatLog"><div class="chat-system">대화를 시작해 보세요. 이 인물은 자신만의 성격과 설정을 가지고 있습니다.</div></div><form id="chatForm" class="chat-form"><input id="chatInput" placeholder="메시지를 입력하세요..." maxlength="500" autocomplete="off"><button type="submit" aria-label="메시지 보내기">↑</button></form><div class="chat-footnote">대화 내용은 이 브라우저에 저장됩니다.</div></div>
+        </div>
+      </aside>
+    </section>
+    <footer class="timeline-bar"><div class="timeline-title"><span class="timeline-icon">◷</span><div><b>시뮬레이션 시간</b><small>가상 세계의 시간 흐름</small></div></div><div class="time-controls"><button id="pauseTime" class="play-button" title="일시정지">Ⅱ</button><button class="speed-button selected" data-speed="1">1×</button><button class="speed-button" data-speed="5">5×</button><button class="speed-button" data-speed="20">20×</button></div><div class="timeline-track-wrap"><div class="timeline-labels"><span>00:00</span><span id="simTime">14:32</span><span>24:00</span></div><input id="timeSlider" type="range" min="0" max="1439" value="872"></div><div class="timeline-date"><span class="sun-icon">☀</span><div><b id="dayLabel">DAY 001</b><small>SIMULATED DAY</small></div></div></footer>
+  </main>
+  <div class="toast" id="toast"></div>
+  <div class="modal-backdrop hidden" id="helpModal"><div class="help-modal"><button class="modal-close" id="closeHelp">×</button><div class="eyebrow">QUICK GUIDE</div><h2>EARTH SIM 시작하기</h2><p>이 버전은 실제 지리 데이터를 바탕으로 한 가상 세계 프로토타입입니다.</p><ul><li>지구를 드래그해 회전하고 마우스 휠로 확대하세요.</li><li>도시 목록을 누르면 해당 지역으로 이동합니다.</li><li>지도에 표시된 사람 마커를 누르면 인물 프로필이 열립니다.</li><li>프로필에서 대화를 시작할 수 있습니다.</li><li>API 키를 설정하지 않으면 로컬 대화 모드로 작동합니다.</li></ul><button class="primary-button" id="gotIt">확인</button></div></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
