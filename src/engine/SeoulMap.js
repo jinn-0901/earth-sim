@@ -538,7 +538,7 @@ function roundPolygonCorners(points, radius = 1.15, segments = 4) {
   }
   return rounded;
 }
-function createBuilding(tile, building, originEast, originNorth, groundOffset, parent, footprints, detailed = false) {
+function createBuilding(tile, building, originEast, originNorth, groundOffset, parent, footprints, detailed = false, mobileQuality = false) {
   const ring = building.rings[0];
   if (!ring || ring.length < 3 || ring.length > 1000) return;
   const footprintPoints = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
@@ -913,7 +913,7 @@ export async function loadSeoulMap(scene, location, signal, status, options = {}
     const closeEnough = cx * cx + cz * cz < 165 * 165;
     const detailed = closeEnough && detailedBuildingCount < (mobileQuality ? 12 : 140) && item.building.height >= 5.5;
     if (detailed) detailedBuildingCount++;
-    createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints, detailed);
+    createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints, detailed, mobileQuality);
   }
   const allProps=chunks.flatMap(tile=>tile.props.map(prop=>{const [x,z]=worldPoint(tile,prop.x,prop.z,east,north);return {tile,prop,distance:x*x+z*z};})).sort((a,b)=>a.distance-b.distance).slice(0,mobileQuality ? 650 : 2200);
   const propsByTile=new Map();
