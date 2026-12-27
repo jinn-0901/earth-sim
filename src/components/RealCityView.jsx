@@ -46,7 +46,7 @@ export default function RealCityView({ apiKey, ionToken, city, district, onStatu
         Cesium.Ion.defaultAccessToken = ionToken;
         viewer = new Cesium.Viewer(hostRef.current, {
           animation: false, timeline: false, baseLayerPicker: false,
-          geocoder: false, homeButton: false, sceneModePicker: false,
+          homeButton: false, sceneModePicker: false,
           navigationHelpButton: false, fullscreenButton: false,
           infoBox: false, selectionIndicator: false, baseLayer: false,
           terrainProvider: new Cesium.EllipsoidTerrainProvider(),
@@ -68,7 +68,7 @@ export default function RealCityView({ apiKey, ionToken, city, district, onStatu
           { key: apiKey, onlyUsingWithGoogleGeocoder: true },
           { showCreditsOnScreen: true }
         );
-        if (cancelled) { tileset.destroy(); viewer.destroy(); return; }
+        if (cancelled) return;
         viewer.scene.primitives.add(tileset);
         onStatus(city + " " + district + " 실사 3D 도시 로딩 완료");
 
