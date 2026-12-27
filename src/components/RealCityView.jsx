@@ -236,19 +236,27 @@ export default function RealCityView({location,onStatus}){
    
    
    const lat=.0032,lon=.0038/Math.max(.25,Math.cos(origin[1]*Math.PI/180)),bbox=[origin[1]-lat,origin[0]-lon,origin[1]+lat,origin[0]+lon].join(",");
-   const query=`[out:json][timeout:25];(way["building"](${bbox});way["highway"](${bbox}););out body geom;`;
+   const query=`[out:json][timeout:25];(way["building"](${bbox});way["highway"](${bbox});way["natural"="water"](${bbox});way["water"](${bbox});way["landuse"="reservoir"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["natural"="coastline"](${bbox}););out body geom;`;
    fetch(API,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(query),signal:abort.signal})
     .then(r=>{if(!r.ok)throw Error("도시 데이터 서버 오류");return r.json();})
-    .then(data=>{
+    .then(async data=>{
      if(disposed)return;const ways=data.elements||[],roads=ways.filter(w=>w.tags?.highway),buildings=ways.filter(w=>w.tags?.building);
-     roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths));buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i,obstacles));addStreetFurniture(scene,paths,obstacles);traffic=createTraffic(scene,paths);
+     let terrain;
+     try{terrain=await loadTerrain(scene,origin,lat,lon,abort.signal);}
+     catch(error){if(error.name==="AbortError")return;console.warn("Terrain unavailable; using flat ground",error);terrain={heightAt:()=>0,heightForElevation:()=>0};const fallback=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshStandardMaterial({color:"#aeb19b",roughness:1}));fallback.rotation.x=-Math.PI/2;fallback.position.y=-.08;scene.add(fallback);}
+     if(disposed)return;
+     const water=ways.filter(w=>w.tags?.natural==="water"||w.tags?.water||w.tags?.landuse==="reservoir"||["riverbank","river","stream","canal"].includes(w.tags?.waterway));
+     roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths,terrain));
+     water.slice(0,80).forEach(w=>addWater(scene,w,origin,terrain));
+     buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i,obstacles,terrain));
+     addStreetFurniture(scene,paths,obstacles,terrain);traffic=createTraffic(scene,paths,terrain);
      player=person(scene,0,true);
-     const nearest=paths.flat().sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1]))[0]||[0,0];player.position.set(nearest[0],0,nearest[1]);
+     const nearest=paths.flat().sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1]))[0]||[0,0];player.position.set(nearest[0],terrain.heightAt(nearest[0],nearest[1]),nearest[1]);
      for(let i=0;i<Math.min(12,paths.length);i++){
       const path=paths[(i*5)%paths.length];if(path.length<2)continue;
-      const p=path[Math.floor(path.length*.4)],npc=person(scene,i+1);npc.position.set(p[0]+(i%2?2.7:-2.7),0,p[1]);npc.userData.path=path;npc.userData.idx=Math.min(path.length-1,Math.floor(path.length*.4)+1);npcs.push(npc);
+      const p=path[Math.floor(path.length*.4)],npc=person(scene,i+1),nx=p[0]+(i%2?2.7:-2.7);npc.position.set(nx,terrain.heightAt(nx,p[1]),p[1]);npc.userData.path=path;npc.userData.idx=Math.min(path.length-1,Math.floor(path.length*.4)+1);npc.userData.terrain=terrain;npcs.push(npc);
      }
-     status.remove();onStatus(location.label+" 이동 완료 · 건물 "+buildings.length+"개");
+     status.remove();onStatus(location.label+" 이동 완료 · 건물 "+buildings.length+"개 · 지형/물 반영");
     }).catch(err=>{if(!disposed&&err.name!=="AbortError"){status.textContent="이 지역의 3D 데이터를 불러오지 못했습니다.";onStatus("도시 데이터 불러오기 실패");}});
    const down=e=>{if(["INPUT","BUTTON"].includes(e.target.tagName))return;drag=true;px=e.clientX;py=e.clientY;};
    const moveCam=e=>{if(!drag)return;yaw-=(e.clientX-px)*.004;pitch=clamp(pitch+(e.clientY-py)*.002,-.12,.55);px=e.clientX;py=e.clientY;};
@@ -261,9 +269,9 @@ export default function RealCityView({location,onStatus}){
     if(player){
      const m=move.current,forward=m.y,side=m.x,mag=Math.hypot(forward,side)||1,norm=mag>1?1/mag:1,speed=(m.fast?7:3.5)*dt,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed*norm,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed*norm;
      const nextX=player.position.x+dx,nextZ=player.position.z+dz,blocked=(x,z)=>obstacles.some(poly=>pointInPolygon([x,z],poly));
-     if(!blocked(nextX,nextZ)){player.position.x=nextX;player.position.z=nextZ;}else{if(!blocked(nextX,player.position.z))player.position.x=nextX;if(!blocked(player.position.x,nextZ))player.position.z=nextZ;}if(Math.abs(forward)+Math.abs(side)>.05){player.rotation.y=yaw;const sw=Math.sin(t*.013)*.45;player.userData.legs.forEach((l,i)=>l.rotation.x=sw*(i?1:-1));player.userData.arms.forEach((a,i)=>a.rotation.x=-sw*(i?1:-1));}
+     if(!blocked(nextX,nextZ)){player.position.x=nextX;player.position.z=nextZ;}else{if(!blocked(nextX,player.position.z))player.position.x=nextX;if(!blocked(player.position.x,nextZ))player.position.z=nextZ;}player.position.y=terrain.heightAt(player.position.x,player.position.z);if(Math.abs(forward)+Math.abs(side)>.05){player.rotation.y=yaw;const sw=Math.sin(t*.013)*.45;player.userData.legs.forEach((l,i)=>l.rotation.x=sw*(i?1:-1));player.userData.arms.forEach((a,i)=>a.rotation.x=-sw*(i?1:-1));}
      updateTraffic(traffic,dt);
-     npcs.forEach((n,i)=>{const path=n.userData.path,idx=n.userData.idx,target=path[idx];if(!target)return;const vx=target[0]-n.position.x,vz=target[1]-n.position.z,d=Math.hypot(vx,vz);if(d<1.6){n.userData.idx=(idx+1)%path.length;return;}n.position.x+=vx/d*.55*dt;n.position.z+=vz/d*.55*dt;n.rotation.y=Math.atan2(-vx,-vz);const sw=Math.sin(t*.004+i)*.2;n.userData.legs.forEach((l,j)=>l.rotation.x=sw*(j?1:-1));});
+     npcs.forEach((n,i)=>{const path=n.userData.path,idx=n.userData.idx,target=path[idx];if(!target)return;const vx=target[0]-n.position.x,vz=target[1]-n.position.z,d=Math.hypot(vx,vz);if(d<1.6){n.userData.idx=(idx+1)%path.length;return;}n.position.x+=vx/d*.55*dt;n.position.z+=vz/d*.55*dt;n.position.y=n.userData.terrain.heightAt(n.position.x,n.position.z);n.rotation.y=Math.atan2(-vx,-vz);const sw=Math.sin(t*.004+i)*.2;n.userData.legs.forEach((l,j)=>l.rotation.x=sw*(j?1:-1));});
      const target=new THREE.Vector3(player.position.x,1.25,player.position.z),offset=new THREE.Vector3(Math.sin(yaw)*5.4,2.25+pitch*2,Math.cos(yaw)*5.4);camera.position.lerp(target.clone().add(offset),1-Math.exp(-6*dt));camera.lookAt(target);
     }else{camera.position.set(0,30,45);camera.lookAt(0,0,0);}
     renderer.render(scene,camera);
