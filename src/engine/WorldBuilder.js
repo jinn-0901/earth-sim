@@ -404,7 +404,7 @@ function addSeasonalTrees(parent, records, maxTrees = 600) {
   const bark = new THREE.MeshStandardMaterial({ color: "#594333", roughness: 1 });
   const leafColors = season === "spring" ? ["#b7c98a", "#d7a6ad", "#f0c9ca"] :
     season === "autumn" ? ["#b65f32", "#c58a3e", "#8e4937"] :
-    season === "winter" ? [] : ["#315c3d", "#47764a", "#66844c"];
+    season === "winter" ? ["#294536"] : ["#315c3d", "#47764a", "#66844c"];
   const leafMaterials = leafColors.map(color => new THREE.MeshStandardMaterial({ color, roughness: .94 }));
   const flowerMaterial = new THREE.MeshStandardMaterial({
     color: season === "spring" ? "#f2dce0" : "#d8a94f",
@@ -459,7 +459,7 @@ function addSeasonalTrees(parent, records, maxTrees = 600) {
         const twigPoints = twigCurve.getPoints(3);
         for (let j = 0; j < twigPoints.length - 1; j++) addSegment(twigPoints[j].toArray(), twigPoints[j + 1].toArray(), (.042 - j * .009) * scale);
       }
-      if (leafMaterials.length) {
+      if (leafMaterials.length && (season !== "winter" || index % 4 === 0)) {
         const leafN = season === "spring" ? 3 : season === "autumn" ? 3 : 2;
         for (let n = 0; n < leafN; n++) {
           const matIndex = Math.floor(rand(k * 11 + n + 27) * foliage.length);
