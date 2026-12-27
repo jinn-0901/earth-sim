@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { loadSeoulMap } from "./SeoulMap";
 
 const OVERPASS = "https://overpass-api.de/api/interpreter";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -366,9 +367,34 @@ export async function buildCity(scene, location, signal, status) {
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
   const query = `[out:json][timeout:45];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox}););out body geom;`;
-  const response = await fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query), signal });
-  if (!response.ok) throw new Error("지도 데이터 서버에 연결하지 못했습니다.");
-  const data = await response.json();
+  const isSeoul = location.lat >= 37.4 && location.lat <= 37.72 && location.lon >= 126.72 && location.lon <= 127.25;
+  let data;
+  let seoulMap = null;
+  if (isSeoul) {
+    const [mapResult, osmResult] = await Promise.allSettled([
+      loadSeoulMap(scene, location, signal, status),
+      fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query), signal })
+    ]);
+    if (signal.aborted) return null;
+    if (mapResult.status === "fulfilled") seoulMap = mapResult.value;
+    if (osmResult.status === "fulfilled" && osmResult.value.ok) data = await osmResult.value.json();
+    if (seoulMap) {
+      const roadsData = (data?.elements || []).filter(w => w.tags?.highway);
+      const widths = { motorway: 15, trunk: 13, primary: 11, secondary: 9, tertiary: 7, residential: 6.2, unclassified: 5.5, service: 4.2, living_street: 5, pedestrian: 4.5, footway: 2.1, path: 1.8, cycleway: 2.4 };
+      const roads = roadsData.slice(0, 850).map(w => ({
+        points: (w.geometry || []).map(p => toLocal(p, location)),
+        width: widths[w.tags.highway] || 5.8,
+        kind: w.tags.highway
+      })).filter(r => r.points.length >= 2 && !["footway", "path", "pedestrian", "cycleway"].includes(r.kind));
+      const simulation = addStreetLife(scene, roads);
+      return { ...seoulMap, roads, simulation, roadCount: roads.length };
+    }
+  }
+  if (!data) {
+    const response = await fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query), signal });
+    if (!response.ok) throw new Error("지도 데이터 서버에 연결하지 못했습니다.");
+    data = await response.json();
+  }
   if (signal.aborted) return null;
   status?.("도시 형태와 건축물 구성 중");
   const ways = data.elements || [], roadsData = ways.filter(w => w.tags?.highway);

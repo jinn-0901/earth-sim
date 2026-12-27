@@ -55,7 +55,7 @@ export default function RealCityView({ location, onStatus }) {
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
           avatar.position.set(spawn[0]+2,0,spawn[1]+2);
           loading.remove();
-          onStatus?.(label+" · 건물 "+result.buildingCount+"개 · 실물 3D 모델 "+(result.realModelCount || 0)+"개 · 도로 "+result.roadCount+"개 · "+(result.terrainInfo?.hasElevation?"실제 지형 고도":"지형 모델"));
+          onStatus?.(label+" · 건물 "+result.buildingCount+"개 · 도로 "+result.roadCount+"개 · "+(result.chunksLoaded ? "서울 3D 타일 "+result.chunksLoaded+"개" : result.realModelCount ? "실물 3D 모델 "+result.realModelCount+"개" : "OSM 건물 데이터"));
         }).catch(error=>{
           if(error.name==="AbortError"||disposed)return;
           loading.textContent="도시 데이터를 불러오지 못했습니다.";onStatus?.(error.message||"도시 데이터 로딩 실패");
@@ -100,7 +100,7 @@ export default function RealCityView({ location, onStatus }) {
   };
   const resetStick=()=>{move.current.x=0;move.current.y=0;const knob=joystick.current?.querySelector(".stick-knob");if(knob)knob.style.transform="translate(-50%,-50%)";};
   return <div className="real-city-host standalone-world" ref={host} aria-label="3D 도시 오픈월드">
-    <div className="world-attribution">© OpenStreetMap contributors · 실물 건물 모델: 3DMR · 날씨: Open-Meteo</div>
+    <div className="world-attribution">© OpenStreetMap contributors · Seoul Metro 3D Map (ODbL) · 3DMR · 날씨: Open-Meteo</div>
     <div className="touch-pad" ref={joystick} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setStick(e);}} onPointerMove={e=>{if(e.buttons)setStick(e);}} onPointerUp={resetStick} onPointerCancel={resetStick} onLostPointerCapture={resetStick}><div className="stick-ring"><div className="stick-knob"/></div></div>
     <button className="run-button" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move.current.fast=1;}} onPointerUp={()=>move.current.fast=0} onPointerCancel={()=>move.current.fast=0} onLostPointerCapture={()=>move.current.fast=0}>달리기</button>
   </div>;
