@@ -8,7 +8,6 @@ function makeAvatar(scene) {
   const skin = new THREE.MeshStandardMaterial({ color: "#d4ad8c", roughness: .8 });
   const shirt = new THREE.MeshStandardMaterial({ color: "#344d58", roughness: .9 });
   const pants = new THREE.MeshStandardMaterial({ color: "#30383d", roughness: .95 });
-  const shoe = new THREE.MeshStandardMaterial({ color: "#24282a", roughness: .9 });
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; root.add(m); return m; };
   add(new THREE.CapsuleGeometry(.28,.7,5,8), shirt, 0,1.08,0);
   add(new THREE.SphereGeometry(.22,12,10), skin, 0,1.72,0);
@@ -22,9 +21,11 @@ function makeAvatar(scene) {
 export default function RealCityView({ location, onStatus }) {
   const host = useRef(null), joystick = useRef(null);
   const move = useRef({x:0,y:0,fast:0});
+  const { lat, lon, label } = location;
   useEffect(() => {
+    const worldLocation = { lat, lon, label };
     const el=host.current; if(!el)return;
-    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,city=null,disposed=false;
+    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false;
     const abort=new AbortController();
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#aabfca"); scene.fog=new THREE.FogExp2("#aabfca",.00072);
@@ -37,15 +38,15 @@ export default function RealCityView({ location, onStatus }) {
       const sun=new THREE.DirectionalLight(0xffe6c5,2.5);sun.position.set(-180,260,110);sun.castShadow=true;
       sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-420;sun.shadow.camera.right=420;sun.shadow.camera.top=420;sun.shadow.camera.bottom=-420;sun.shadow.camera.far=900;sun.shadow.bias=-.00015;scene.add(sun);
       const fill=new THREE.DirectionalLight(0xc4d8e8,.55);fill.position.set(140,80,-160);scene.add(fill);
-      const loading=document.createElement("div");loading.className="world-loading";loading.textContent=location.label+" 도시 데이터 분석 중";el.appendChild(loading);
-      buildCity(scene,location,abort.signal,msg=>{loading.textContent=msg;})
+      const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
+      buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
-          if(disposed||!result)return;city=result;avatar=makeAvatar(scene);
+          if(disposed||!result)return;avatar=makeAvatar(scene);
           const spawnRoad=result.roads.find(r=>r.width>=4);
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
           avatar.position.set(spawn[0]+2,0,spawn[1]+2);
           loading.remove();
-          onStatus?.(location.label+" · 건물 "+result.buildingCount+"개 · 도로 "+result.roadCount+"개");
+          onStatus?.(label+" · 건물 "+result.buildingCount+"개 · 도로 "+result.roadCount+"개");
         }).catch(error=>{
           if(error.name==="AbortError"||disposed)return;
           loading.textContent="도시 데이터를 불러오지 못했습니다.";onStatus?.(error.message||"도시 데이터 로딩 실패");
@@ -80,7 +81,7 @@ export default function RealCityView({ location, onStatus }) {
         renderer.dispose();if(el.contains(renderer.domElement))el.removeChild(renderer.domElement);loading.remove();
       };
     } catch(error){onStatus?.("3D 월드 초기화 실패");console.error(error);}
-  },[location.lat,location.lon,location.label,onStatus]);
+  },[lat,lon,label,onStatus]);
   const setStick=e=>{
     const r=joystick.current.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy)||1,limit=38;
     move.current.x=clamp(dx/Math.max(len,limit),-1,1);move.current.y=clamp(-dy/Math.max(len,limit),-1,1);

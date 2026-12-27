@@ -134,7 +134,7 @@ function addBuilding(way, origin, index, buildings, architecture) {
   const glass = new THREE.MeshPhysicalMaterial({ color: type === "commercial" ? "#526a70" : "#52636a", roughness: .24, metalness: .18, clearcoat: .8 });
   const frameMat = new THREE.MeshStandardMaterial({ color: type === "industrial" ? "#697270" : "#d0c9bc", roughness: .76 });
   const windowGeo = new THREE.BoxGeometry(1, 1, .12), frameGeo = new THREE.BoxGeometry(1.12, 1.16, .1);
-  const windows = [], frames = [];
+  const windows = [];
   const floorCount = Math.min(26, Math.max(1, Math.floor(height / 3.15)));
   for (let edge = 0; edge < pts.length; edge++) {
     const a = pts[edge], b = pts[(edge + 1) % pts.length], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
@@ -206,14 +206,6 @@ function addTrees(scene, roads, parks, buildings) {
   });
   trunks.count = ti; trunks.instanceMatrix.needsUpdate = true; treeGroup.add(trunks);
   crowns.forEach((m, i) => { m.count = ci[i]; m.instanceMatrix.needsUpdate = true; treeGroup.add(m); });
-}
-function pointInPolygon(p, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i], b = poly[j];
-    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
-  }
-  return inside;
 }
 export async function buildCity(scene, location, signal, status) {
   const latSpan = .0062, lonSpan = .0072 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
