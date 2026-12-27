@@ -20,6 +20,26 @@ function makeAvatar(scene) {
   arms.forEach((m,i)=>m.rotation.z=i?-.15:.15);
   scene.add(root); root.userData={legs,arms}; return root;
 }
+function addCinematicAtmosphere(scene, mobileQuality) {
+  const shaftMaterial=new THREE.MeshBasicMaterial({color:"#ffe5b5",transparent:true,opacity:mobileQuality?.018:.026,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
+  const shaftCount=mobileQuality?1:3;
+  for(let i=0;i<shaftCount;i++){
+    const shaft=new THREE.Mesh(new THREE.ConeGeometry(mobileQuality?8:11,64,12,1,true),shaftMaterial);
+    shaft.position.set(-24+i*22,34,-28-i*9);shaft.rotation.set(.12+i*.035,0,-.24+i*.16);shaft.renderOrder=2;scene.add(shaft);
+  }
+  const month=new Date().getMonth()+1,season=month>=3&&month<=5?"spring":month>=9&&month<=11?"autumn":null;
+  if(!season)return;
+  const count=mobileQuality?55:150,positions=new Float32Array(count*3),velocities=[];
+  for(let i=0;i<count;i++){positions[i*3]=Math.random()*76-38;positions[i*3+1]=Math.random()*20+2;positions[i*3+2]=Math.random()*76-38;velocities.push([Math.random()*.5-.25,.45+Math.random()*.6,Math.random()*.5-.25]);}
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
+  const material=new THREE.PointsMaterial({color:season==="spring"?"#f2cbd4":"#c77a3d",size:season==="spring"?.19:.24,transparent:true,opacity:.78,depthWrite:false,sizeAttenuation:true});
+  const particles=new THREE.Points(geometry,material);particles.frustumCulled=false;scene.add(particles);scene.userData.fallingParticles={geometry,positions,velocities,count};
+}
+function updateCinematicAtmosphere(scene,dt,time) {
+  const particles=scene.userData.fallingParticles;if(!particles)return;
+  for(let i=0;i<particles.count;i++){const k=i*3,v=particles.velocities[i];particles.positions[k]+=v[0]*dt+Math.sin(time*.001+i)*.12*dt;particles.positions[k+1]-=v[1]*dt;particles.positions[k+2]+=v[2]*dt;if(particles.positions[k+1]<.2){particles.positions[k]=Math.sin(i*17.1)*36;particles.positions[k+1]=18+(i%7);particles.positions[k+2]=Math.cos(i*13.7)*36;}}
+  particles.geometry.attributes.position.needsUpdate=true;
+}
 export default function RealCityView({ location, onStatus }) {
   const host = useRef(null), joystick = useRef(null);
   const move = useRef({x:0,y:0,fast:0});
@@ -35,8 +55,9 @@ export default function RealCityView({ location, onStatus }) {
       camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,5200);
       renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power",alpha:false,depth:true,stencil:false});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileQuality ? 1 : 1.25)); renderer.setSize(el.clientWidth,el.clientHeight);
-      renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.08;
-      renderer.shadowMap.enabled=true; renderer.shadowMap.type=mobileQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
+      renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.04;
+      renderer.shadowMap.enabled=true; renderer.shadowMap.type=mobileQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+      renderer.domElement.style.filter="saturate(1.08) contrast(1.035)"; el.appendChild(renderer.domElement);
       const sky = new Sky();
       sky.name = "real-atmosphere-sky"; sky.scale.setScalar(4200);
       sky.material.uniforms.turbidity.value = 3.2;
@@ -57,9 +78,10 @@ export default function RealCityView({ location, onStatus }) {
       stars.name = "night-sky-stars"; stars.visible = false; scene.add(stars);
       const hemi=new THREE.HemisphereLight(0xd7e2e5,0x514b43,1.35);scene.add(hemi);
       const sun=new THREE.DirectionalLight(0xfff0d8,2.1);sun.name="world-sun";sun.position.set(-180,260,110);sun.castShadow=true;
-      sun.shadow.mapSize.set(mobileQuality ? 512 : 1024,mobileQuality ? 512 : 1024);sun.shadow.camera.left=-145;sun.shadow.camera.right=145;sun.shadow.camera.top=145;sun.shadow.camera.bottom=-145;sun.shadow.camera.near=.5;sun.shadow.camera.far=520;sun.shadow.bias=-.00012;sun.shadow.normalBias=.035;sun.shadow.radius=3;sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
+      sun.shadow.mapSize.set(mobileQuality ? 512 : 1024,mobileQuality ? 512 : 1024);sun.shadow.camera.left=-145;sun.shadow.camera.right=145;sun.shadow.camera.top=145;sun.shadow.camera.bottom=-145;sun.shadow.camera.near=.5;sun.shadow.camera.far=520;sun.shadow.bias=-.00012;sun.shadow.normalBias=.035;sun.shadow.radius=mobileQuality?2:5;sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
       const fill=new THREE.DirectionalLight(0xc0d0d4,0.22);fill.position.set(140,80,-160);scene.add(fill);
       scene.userData.worldSky = sky; scene.userData.worldStars = stars; scene.userData.worldSun = sun;
+      addCinematicAtmosphere(scene,mobileQuality);
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
@@ -82,7 +104,7 @@ export default function RealCityView({ location, onStatus }) {
       window.addEventListener("keydown",keydown);window.addEventListener("keyup",keyup);
       observer=new ResizeObserver(()=>{if(!el.clientWidth||!el.clientHeight)return;camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);});observer.observe(el);
       const tick=t=>{
-        raf=requestAnimationFrame(tick);const dt=last?Math.min((t-last)/1000,.04):0;last=t;simulation?.update(dt,t);
+        raf=requestAnimationFrame(tick);const dt=last?Math.min((t-last)/1000,.04):0;last=t;simulation?.update(dt,t);updateCinematicAtmosphere(scene,dt,t);
         if(avatar){
           const m=move.current,mag=Math.hypot(m.x,m.y)||1,n=mag>1?1/mag:1,speed=(m.fast?13:7.2)*dt;
           const dx=(-Math.sin(yaw)*m.y+Math.cos(yaw)*m.x)*speed*n,dz=(-Math.cos(yaw)*m.y-Math.sin(yaw)*m.x)*speed*n;
