@@ -20,10 +20,10 @@ button,input{font:inherit}
 .real-controls span{font-size:10px;color:#65716a}
 .real-toast{position:absolute;z-index:8;left:50%;top:76px;transform:translateX(-50%);padding:10px 15px;border:1px solid rgba(37,48,42,.12);border-radius:7px;background:rgba(248,249,246,.96);color:#29332f;font-size:11px;max-width:90%;text-align:center;box-shadow:0 5px 20px #17251e18}
 .world-loading{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);padding:13px 18px;border:1px solid rgba(37,48,42,.12);border-radius:7px;background:rgba(248,249,246,.94);color:#29332f;font-size:12px;white-space:nowrap;pointer-events:none;box-shadow:0 5px 24px #17251e18}
-.touch-pad{display:none;position:absolute;z-index:7;left:max(18px,env(safe-area-inset-left));bottom:calc(112px + env(safe-area-inset-bottom));width:112px;height:112px;border:1px solid #ffffffa8;border-radius:50%;background:#303b3780;touch-action:none;box-shadow:0 3px 16px #0002;backdrop-filter:blur(8px)}
-.stick-ring{position:absolute;inset:14px;border:1px solid #ffffff55;border-radius:50%;pointer-events:none}
-.stick-knob{position:absolute;left:50%;top:50%;width:42px;height:42px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #ffffffc9;background:#e9ede5ed;box-shadow:0 2px 8px #0003;transition:transform 45ms linear;will-change:transform}
-.run-button{display:none;position:absolute;z-index:7;right:max(20px,env(safe-area-inset-right));bottom:calc(132px + env(safe-area-inset-bottom));height:44px;touch-action:none;box-shadow:0 3px 14px #0002}
+.touch-pad{display:none;position:absolute;z-index:7;left:max(18px,env(safe-area-inset-left));bottom:calc(104px + env(safe-area-inset-bottom));width:96px;height:96px;border:1px solid #ffffffa8;border-radius:50%;background:#303b3780;touch-action:none;box-shadow:0 3px 16px #0002;backdrop-filter:blur(8px)}
+.stick-ring{position:absolute;inset:11px;border:1px solid #ffffff55;border-radius:50%;pointer-events:none}
+.stick-knob{position:absolute;left:50%;top:50%;width:36px;height:36px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #ffffffc9;background:#e9ede5ed;box-shadow:0 2px 8px #0003;transition:transform 45ms linear;will-change:transform}
+.run-button{display:none;position:absolute;z-index:7;right:max(20px,env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));height:38px;touch-action:none;box-shadow:0 3px 14px #0002}
 .world-attribution{position:absolute;z-index:4;right:12px;bottom:max(9px,env(safe-area-inset-bottom));padding:5px 7px;border-radius:4px;background:rgba(37,47,43,.56);color:#f0f2ed;font-size:8px;line-height:1.35;pointer-events:none;text-align:right;backdrop-filter:blur(5px)}
 @media(max-width:700px){
  .real-world-top{padding:12px;gap:8px;align-items:flex-start}
@@ -33,9 +33,9 @@ button,input{font:inherit}
  .world-search{width:min(68%,340px);gap:4px}
  .world-search input{padding:10px 9px;font-size:11px}
  .world-search button{padding:0 11px;font-size:10px}
- .real-controls{left:10px;right:10px;bottom:10px;transform:none;gap:8px;padding:9px 10px;flex-wrap:wrap}
+ .real-controls{left:12px;right:12px;bottom:10px;transform:none;gap:5px;padding:7px 9px;flex-wrap:wrap;background:rgba(245,247,243,.72);backdrop-filter:blur(10px)}
  .real-controls b{width:100%;text-align:center;font-size:10px}
- .real-controls span{font-size:9px}
+ .real-controls span{font-size:8px}.real-controls b{font-size:9px}
  .touch-pad{display:block}
  .run-button{display:block}
  .real-toast{top:64px;font-size:10px}
