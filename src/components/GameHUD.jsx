@@ -24,7 +24,7 @@ export default function GameHUD({ city, district, message, driving, onCityChange
           <span><kbd>W A S D</kbd> 이동</span>
           <span><kbd>SHIFT</kbd> 달리기</span>
           <span><kbd>E</kbd> 차량 탑승 / 하차</span>
-          <span><kbd>SPACE</kbd> 브레이크</span>
+          <span><kbd>SPACE</kbd> 브레이크</span><span><kbd>마우스 드래그</kbd> 시점 회전</span>
         </div>
       </div>
       {message && <div className="game-toast">{message}</div>}
