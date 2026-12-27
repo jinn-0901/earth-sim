@@ -38,13 +38,12 @@ export default function App() {
       </header>
 
       <section className="real-controls" aria-label="조작 방법">
-        <b>도시 탐험</b>
+        <b>EARTH SIM · 3D WORLD</b>
         <span><kbd>W A S D</kbd> 이동</span>
         <span><kbd>SHIFT</kbd> 빠르게</span>
-        <span><kbd>Q / E</kbd> 회전</span>
-        <span><kbd>마우스 드래그</kbd> 시점</span>
+        <span><kbd>Q / E</kbd> 방향 전환</span>
+        <span><kbd>마우스 드래그</kbd> 카메라</span>
       </section>
-      <div className="map-attribution">Map data © OpenStreetMap contributors · OpenFreeMap</div>
       {message && <div className="real-toast">{message}</div>}
     </main>
   );
