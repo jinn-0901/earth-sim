@@ -144,6 +144,7 @@ export function applyRealWorld(scene, location, city, signal, onStatus) {
   return {
     update(dt, camera) {
       waterClock += dt;
+      (scene.userData.koiAnimations || []).forEach(animation => animation.update(dt, waterClock * 1000));
       (scene.userData.waterMaterials || []).forEach(material => {
         if (material.userData?.waterShader) material.userData.waterShader.uniforms.uTime.value = waterClock;
       });
