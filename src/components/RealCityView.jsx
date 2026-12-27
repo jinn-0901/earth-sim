@@ -34,7 +34,7 @@ function addRoad(scene,w,o,paths){
  }
  if(!foot)paths.push(pts);
 }
-function addBuilding(scene,w,o,i,creditBox,signal){
+function addBuilding(scene,w,o,i){
  let pts=(w.geometry||[]).map(p=>xy(p,o));
  if(pts.length>1&&Math.hypot(pts[0][0]-pts[pts.length-1][0],pts[0][1]-pts[pts.length-1][1])<.2)pts=pts.slice(0,-1);
  if(pts.length<4||pts.length>50)return;
@@ -49,7 +49,7 @@ function addBuilding(scene,w,o,i,creditBox,signal){
  const roofGeo=new THREE.ShapeGeometry(shape);roofGeo.rotateX(-Math.PI/2);
  const roof=new THREE.Mesh(roofGeo,new THREE.MeshStandardMaterial({color:"#aaa69d",roughness:.96,side:THREE.DoubleSide}));
  roof.position.y=height+.04;scene.add(roof);
- addCommonsFacade(scene,w,pts,height,creditBox,signal);
+
  const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length,cz=pts.reduce((s,p)=>s+p[1],0)/pts.length;
  const glass=new THREE.MeshStandardMaterial({color:["#60777b","#788b8d","#52656a","#929b96","#566c72","#a5aaa2"][(i*3)%6],roughness:.48,metalness:.08,side:THREE.DoubleSide});
  const floors=Math.max(1,Math.min(18,Math.floor((height-.8)/3.15)));
@@ -69,38 +69,6 @@ function addBuilding(scene,w,o,i,creditBox,signal){
    }
   }
  }
-}
-async function addCommonsFacade(scene,w,pts,height,creditBox,signal){
- const raw=w.tags?.wikimedia_commons;
- if(!raw)return;
- const file=raw.startsWith("File:")?raw:raw.startsWith("Category:")?null:"File:"+raw;
- if(!file)return;
- try{
-  const api="https://commons.wikimedia.org/w/api.php?action=query&titles="+encodeURIComponent(file)+"&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1200&format=json&origin=*";
-  const response=await fetch(api,{signal});if(!response.ok)return;
-  const json=await response.json(),page=Object.values(json.query?.pages||{})[0],info=page?.imageinfo?.[0];
-  if(!info?.thumburl)return;
-  const edge=pts.map((p,j)=>({p,q:pts[(j+1)%pts.length],len:Math.hypot(pts[(j+1)%pts.length][0]-p[0],pts[(j+1)%pts.length][1]-p[1])})).sort((a,b)=>b.len-a.len)[0];
-  if(!edge||edge.len<3)return;
-  const dx=edge.q[0]-edge.p[0],dz=edge.q[1]-edge.p[1],len=edge.len;
-  const mx=(edge.p[0]+edge.q[0])/2,mz=(edge.p[1]+edge.q[1])/2,cx=pts.reduce((s,p)=>s+p[0],0)/pts.length,cz=pts.reduce((s,p)=>s+p[1],0)/pts.length;
-  let nx=-dz/len,nz=dx/len;if(nx*(cx-mx)+nz*(cz-mz)>0){nx=-nx;nz=-nz;}
-  const image=new Image();image.crossOrigin="anonymous";
-  image.onload=()=>{
-   if(signal.aborted)return;
-   const texture=new THREE.Texture(image);texture.colorSpace=THREE.SRGBColorSpace;texture.needsUpdate=true;
-   const aspect=image.naturalWidth/Math.max(1,image.naturalHeight),h=Math.min(height*.68,11),width=Math.min(len*.78,h*aspect);
-   const plane=new THREE.Mesh(new THREE.PlaneGeometry(width,h),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
-   plane.position.set(mx+nx*.085,Math.max(h/2+.3,height*.48),mz+nz*.085);
-   plane.rotation.y=Math.atan2(nx,nz);plane.userData.photoFacade=true;scene.add(plane);
-   const meta=info.extmetadata||{},artist=(meta.Artist?.value||"사진 제공자").replace(/<[^>]*>/g,"").slice(0,90),license=meta.LicenseShortName?.value||"라이선스 정보";
-   const title=(meta.ObjectName?.value||page.title||"건물 사진").replace(/<[^>]*>/g,"").slice(0,70);
-   const line=document.createElement("div");line.textContent=title+" · "+artist+" · "+license;
-   line.style.cssText="font:11px/1.35 system-ui,sans-serif;color:#fff;background:#17201fd9;padding:5px 8px;border-radius:6px;margin-top:4px";
-   creditBox.appendChild(line);
-  };
-  image.src=info.thumburl;
- }catch(e){if(e.name!=="AbortError")console.warn("Commons photo unavailable",e);}
 }
 function person(scene,i,player=false){
  const g=new THREE.Group(),skin=new THREE.MeshStandardMaterial({color:["#d2a17f","#b77d5d","#e0b99a","#8b604b"][i%4]}),shirt=new THREE.MeshStandardMaterial({color:player?"#47796e":["#47738a","#a16d53","#b4a06b","#586c59","#82718b","#ded8c8"][i%6]}),pants=new THREE.MeshStandardMaterial({color:["#303c45","#48423b","#35443b","#56515b"][i%4]});
@@ -134,7 +102,7 @@ export default function RealCityView({location,onStatus}){
    scene.add(new THREE.HemisphereLight(0xf4f8ff,0x81796b,2.5));const sun=new THREE.DirectionalLight(0xfff4df,2.6);sun.position.set(-80,120,60);scene.add(sun);
    const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshBasicMaterial({color:"#aaa795"}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
    const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);
-   const photoCredit=document.createElement("div");photoCredit.style.cssText="position:absolute;left:10px;bottom:10px;z-index:4;max-width:80%;pointer-events:none;";el.appendChild(photoCredit);
+   
    
    const lat=.0032,lon=.0038/Math.max(.25,Math.cos(origin[1]*Math.PI/180)),bbox=[origin[1]-lat,origin[0]-lon,origin[1]+lat,origin[0]+lon].join(",");
    const query=`[out:json][timeout:25];(way["building"](${bbox});way["highway"](${bbox}););out body geom;`;
@@ -142,7 +110,7 @@ export default function RealCityView({location,onStatus}){
     .then(r=>{if(!r.ok)throw Error("도시 데이터 서버 오류");return r.json();})
     .then(data=>{
      if(disposed)return;const ways=data.elements||[],roads=ways.filter(w=>w.tags?.highway),buildings=ways.filter(w=>w.tags?.building);
-     roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths));buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i,photoCredit,abort.signal));
+     roads.slice(0,220).forEach(w=>addRoad(scene,w,origin,paths));buildings.slice(0,130).forEach((w,i)=>addBuilding(scene,w,origin,i));
      player=person(scene,0,true);
      const nearest=paths.flat().sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1]))[0]||[0,0];player.position.set(nearest[0],0,nearest[1]);
      for(let i=0;i<Math.min(12,paths.length);i++){
@@ -167,7 +135,7 @@ export default function RealCityView({location,onStatus}){
     }else{camera.position.set(0,30,45);camera.lookAt(0,0,0);}
     renderer.render(scene,camera);
    };raf=requestAnimationFrame(tick);
-   return ()=>{disposed=true;abort.abort();document.removeEventListener("touchmove",stopZoom);document.removeEventListener("gesturestart",stopPinch);document.removeEventListener("gesturechange",stopPinch);cancelAnimationFrame(raf);observer?.disconnect();window.removeEventListener("pointerup",up);window.removeEventListener("keydown",keydown);window.removeEventListener("keyup",keyup);renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointermove",moveCam);scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.map?.dispose();m.dispose();});});renderer.dispose();if(el.contains(renderer.domElement))el.removeChild(renderer.domElement);status.remove();photoCredit.remove();};
+   return ()=>{disposed=true;abort.abort();document.removeEventListener("touchmove",stopZoom);document.removeEventListener("gesturestart",stopPinch);document.removeEventListener("gesturechange",stopPinch);cancelAnimationFrame(raf);observer?.disconnect();window.removeEventListener("pointerup",up);window.removeEventListener("keydown",keydown);window.removeEventListener("keyup",keyup);renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointermove",moveCam);scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.map?.dispose();m.dispose();});});renderer.dispose();if(el.contains(renderer.domElement))el.removeChild(renderer.domElement);status.remove();};
   }catch(e){onStatus("3D 화면 초기화 실패");console.error(e);}
  },[location.lat,location.lon,location.label,onStatus]);
  const setStick=e=>{const r=joystick.current.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,limit=38,len=Math.hypot(dx,dy)||1;move.current.x=clamp(dx/Math.max(len,limit),-1,1);move.current.y=clamp(-dy/Math.max(len,limit),-1,1);};
