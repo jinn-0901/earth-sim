@@ -583,14 +583,14 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
     side: THREE.DoubleSide
   });
   const walls = new THREE.Mesh(wallGeometry, wallMaterial);
-  walls.castShadow = true; walls.receiveShadow = true;
+  walls.castShadow = !mobileQuality; walls.receiveShadow = !mobileQuality;
   parent.add(walls);
   if (detailed) {
     addDetailedFacade(points, bottom, top, wallType, building.variant, parent);
     const railMat=new THREE.MeshStandardMaterial({color:building.type===2?"#55483f":"#747b7a",roughness:.86});
     const railGeo=new THREE.BoxGeometry(1,.34,.18),rail=new THREE.InstancedMesh(railGeo,railMat,points.length),dummy=new THREE.Object3D();
     points.forEach((a,i)=>{const b=points[(i+1)%points.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<1)return;dummy.position.set((a[0]+b[0])/2,top+.17,(a[1]+b[1])/2);dummy.rotation.y=-Math.atan2(dz,dx);dummy.scale.set(len,1,1);dummy.updateMatrix();rail.setMatrixAt(i,dummy.matrix);});
-    rail.instanceMatrix.needsUpdate=true;rail.castShadow=true;parent.add(rail);
+    rail.instanceMatrix.needsUpdate=true;rail.castShadow=!mobileQuality;parent.add(rail);
   }
 
   const roofShape = new THREE.Shape();
@@ -902,7 +902,7 @@ export async function loadSeoulMap(scene, location, signal, status, options = {}
     if (daelimDistance > 65) daelimTarget = null;
   }
   let detailedBuildingCount = 0;
-  for (const item of allBuildings.slice(0, mobileQuality ? 320 : 800)) {
+  for (const item of allBuildings.slice(0, mobileQuality ? 120 : 800)) {
     if (item === daelimTarget) {
       createDaelimWarehouse(item.tile, item.building, east, north, groundOffset, architecture, footprints);
       continue;
@@ -911,11 +911,11 @@ export async function loadSeoulMap(scene, location, signal, status, options = {}
     const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length + item.tile.ix * 500 - east;
     const cz = -(ring.reduce((sum, p) => sum + p[1], 0) / ring.length + item.tile.iz * 500 - north);
     const closeEnough = cx * cx + cz * cz < 165 * 165;
-    const detailed = closeEnough && detailedBuildingCount < (mobileQuality ? 55 : 140) && item.building.height >= 5.5;
+    const detailed = closeEnough && detailedBuildingCount < (mobileQuality ? 12 : 140) && item.building.height >= 5.5;
     if (detailed) detailedBuildingCount++;
     createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints, detailed);
   }
-  const allProps=chunks.flatMap(tile=>tile.props.map(prop=>{const [x,z]=worldPoint(tile,prop.x,prop.z,east,north);return {tile,prop,distance:x*x+z*z};})).sort((a,b)=>a.distance-b.distance).slice(0,2200);
+  const allProps=chunks.flatMap(tile=>tile.props.map(prop=>{const [x,z]=worldPoint(tile,prop.x,prop.z,east,north);return {tile,prop,distance:x*x+z*z};})).sort((a,b)=>a.distance-b.distance).slice(0,mobileQuality ? 650 : 2200);
   const propsByTile=new Map();
   allProps.forEach(({tile,prop})=>{if(!propsByTile.has(tile))propsByTile.set(tile,[]);propsByTile.get(tile).push(prop);});
   for(const [tile,props] of propsByTile)createProps(tile,props,east,north,groundOffset,parks,{mobileQuality});
