@@ -45,7 +45,7 @@ function addBuildingModels(scene, elements, origin) {
   const group = new THREE.Group();
   group.userData.origin = origin;
 
-  elements.slice(0, 650).forEach((item) => {
+  elements.slice(0, 320).forEach((item) => {
     const points = item.geometry;
     if (!points || points.length < 4) return;
     const coords = points.map((point) => {
@@ -78,7 +78,7 @@ function addBuildingModels(scene, elements, origin) {
     group.add(roof);
 
     const windows = new THREE.Group();
-    const floorCount = Math.max(1, Math.min(Math.floor(height / 3.1), 24));
+    const floorCount = Math.max(1, Math.min(Math.floor(height / 3.1), 14));
     for (let i = 0; i < coords.length - 1; i += 1) {
       const a = coords[i];
       const b = coords[i + 1];
@@ -86,7 +86,7 @@ function addBuildingModels(scene, elements, origin) {
       const dy = b[1] - a[1];
       const length = Math.hypot(dx, dy);
       if (length < 4) continue;
-      const columns = Math.max(1, Math.min(10, Math.floor(length / 2.5)));
+      const columns = Math.max(1, Math.min(8, Math.floor(length / 2.5)));
       const angle = Math.atan2(dy, dx);
       const nx = Math.sin(angle);
       const ny = -Math.cos(angle);
@@ -196,7 +196,7 @@ export default function RealCityView({ city, district, onStatus }) {
         currentGroup = addBuildingModels(buildingScene, data.elements || [], current);
         lastLoadedCenter = current;
         map.triggerRepaint();
-        onStatus(`실제 도로망에 맞춘 건물 모델 ${Math.min((data.elements || []).length, 650)}개 로딩`);
+        onStatus(`실제 도로망에 맞춘 건물 모델 ${Math.min((data.elements || []).length, 320)}개 로딩`);
       } catch (error) {
         console.warn("Building model data:", error);
         onStatus("건물 모델 데이터를 불러오지 못했습니다. 도로 지도는 계속 표시됩니다.");
@@ -232,11 +232,12 @@ export default function RealCityView({ city, district, onStatus }) {
           const scale = mercator.meterInMercatorCoordinateUnits();
           const model = new THREE.Matrix4()
             .makeTranslation(mercator.x, mercator.y, mercator.z)
-            .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
-            .multiply(new THREE.Matrix4().makeScale(scale, -scale, scale));
+            .multiply(new THREE.Matrix4().makeScale(scale, -scale, scale))
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
           buildingCamera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(model);
           buildingRenderer.resetState();
           buildingRenderer.render(buildingScene, buildingCamera);
+          buildingRenderer.resetState();
         },
         onRemove: () => {
           if (buildingRenderer) buildingRenderer.dispose();
