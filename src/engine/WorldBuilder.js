@@ -366,7 +366,7 @@ function makeCityBus(color = "#174c82") {
   bus.userData.vehicleType = "Korean low-floor city bus";
   return bus;
 }
-function addStreetLife(scene, roads, groundHeightAt = () => 0) {
+function addStreetLife(scene, roads, groundHeightAt = () => 0, mobileQuality = false) {
   const life = new THREE.Group(); scene.add(life);
   const cars = [], people = [];
   const carColors = ["#d9d9d3","#a64f3e","#344b59","#c7c9c6","#e5e4dc","#303c42","#9d9b91"];
@@ -374,8 +374,8 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0) {
   const candidates = roads.filter(r => r.width >= 4.5 && r.points.length > 3);
   candidates.forEach((road, index) => {
     if (road.kind === "motorway" || road.kind === "trunk") return;
-    const isBus = road.width >= 6.2 && index % 9 === 0;
-    if (!isBus && index % 3 !== 0) return;
+    const isBus = road.width >= 6.2 && index % (mobileQuality ? 27 : 9) === 0;
+    if (!isBus && index % (mobileQuality ? 12 : 3) !== 0) return;
     const vehicle = isBus ? makeCityBus(busColors[Math.floor(index / 9) % busColors.length]) : makeCar(carColors[index % carColors.length], index % 4 === 0 ? 1 : 0);
     const route = road.points;
     const segment = Math.min(route.length - 2, Math.floor(seeded(index + 19) * (route.length - 1)));
@@ -397,7 +397,7 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0) {
   candidates.forEach((road, ri) => {
     if (ri % 2) return;
     road.points.forEach((p, i) => {
-      if (i % 11 !== 0 || people.length >= 95) return;
+      if (i % (mobileQuality ? 25 : 11) !== 0 || people.length >= (mobileQuality ? 28 : 95)) return;
       const a=road.points[Math.max(0,i-1)],b=road.points[Math.min(road.points.length-1,i+1)];
       const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
       const side=(i+ri)%2?1:-1,off=road.width/2+2.5;
@@ -414,9 +414,9 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0) {
   const lampMat=new THREE.MeshStandardMaterial({color:"#f4e5bd",emissive:"#e8d39c",emissiveIntensity:.02});
   lampMat.userData.nightGlow = true;
   candidates.forEach((road,ri)=>{
-    if(ri%4!==0)return;
+    if(ri%(mobileQuality ? 8 : 4)!==0)return;
     road.points.forEach((p,i)=>{
-      if(i%9!==0)return;
+      if(i%(mobileQuality ? 14 : 9)!==0)return;
       const a=road.points[Math.max(0,i-1)],b=road.points[Math.min(road.points.length-1,i+1)];
       const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
       const side=ri%2?1:-1,off=road.width/2+3.4;
@@ -424,7 +424,7 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0) {
       const pole=new THREE.Mesh(new THREE.CylinderGeometry(.045,.07,5.4,7),poleMat);pole.position.set(x,gy+2.7,z);pole.castShadow=true;lamps.add(pole);
       const arm=new THREE.Mesh(new THREE.BoxGeometry(.8,.07,.07),poleMat);arm.position.set(x+side*.34,gy+5.2,z);lamps.add(arm);
       const light=new THREE.Mesh(new THREE.BoxGeometry(.42,.12,.2),lampMat);light.position.set(x+side*.68,gy+5.1,z);lamps.add(light);
-      if (ri % 8 === 0 && i % 18 === 0) {
+      if (ri % (mobileQuality ? 16 : 8) === 0 && i % (mobileQuality ? 28 : 18) === 0) {
         const pool = new THREE.PointLight(0xffd9a1, 0, 16, 2);
         pool.position.set(x+side*.68, gy+4.9, z);
         pool.userData.nightOnly = true; pool.userData.nightIntensity = 2.1;
@@ -576,6 +576,7 @@ function addTransitFeatures(scene,elements,origin,groundHeightAt=()=>0){
 }
 
 export async function buildCity(scene, location, signal, status) {
+  const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
   const query = `[out:json][timeout:25];(way["building"](${bbox});way["building:part"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox});way["railway"~"station|halt|tram_stop|subway|rail|light_rail|tram"](${bbox});node["railway"~"subway_entrance|station|halt"](${bbox});node["natural"="tree"](${bbox});node["public_transport"="station"](${bbox});node["highway"~"street_lamp|bus_stop|traffic_signals"](${bbox});node["amenity"="bus_station"](${bbox}););out body geom;`;
@@ -584,7 +585,7 @@ export async function buildCity(scene, location, signal, status) {
   let seoulMap = null;
   if (isSeoul) {
     const [mapResult, osmResult] = await Promise.allSettled([
-      loadSeoulMap(scene, location, signal, status),
+      loadSeoulMap(scene, location, signal, status, { mobileQuality }),
       fetchOverpass(query, signal)
     ]);
     if (signal.aborted) return null;
@@ -593,16 +594,16 @@ export async function buildCity(scene, location, signal, status) {
     if (seoulMap) {
       const roadsData = (data?.elements || []).filter(w => w.tags?.highway);
       const widths = { motorway: 15, trunk: 13, primary: 11, secondary: 9, tertiary: 7, residential: 6.2, unclassified: 5.5, service: 4.2, living_street: 5, pedestrian: 4.5, footway: 2.1, path: 1.8, cycleway: 2.4 };
-      const roads = roadsData.slice(0, 850).map(w => ({
+      const roads = roadsData.slice(0, mobileQuality ? 280 : 850).map(w => ({
         points: (w.geometry || []).map(p => toLocal(p, location)),
         width: widths[w.tags.highway] || 5.8,
         kind: w.tags.highway
       })).filter(r => r.points.length >= 2 && !["footway", "path", "pedestrian", "cycleway"].includes(r.kind));
       const transitCount=addTransitFeatures(scene,data?.elements||[],location,seoulMap.groundHeightAt);
-      const trafficSimulation = addStreetLife(scene, roads, seoulMap.groundHeightAt);
+      const trafficSimulation = addStreetLife(scene, roads, seoulMap.groundHeightAt, mobileQuality);
       const railSimulation = addRailTransit(scene,data?.elements||[],location,seoulMap.groundHeightAt);
       const simulation = { update(dt,time) { trafficSimulation.update(dt,time); railSimulation.update(dt); } };
-      return { ...seoulMap, roads, simulation, transitCount: transitCount + railSimulation.count, roadCount: roads.length };
+      return { ...seoulMap, mobileQuality, roads, simulation, transitCount: transitCount + railSimulation.count, roadCount: roads.length };
     }
   }
   if (!data) {
@@ -641,7 +642,7 @@ export async function buildCity(scene, location, signal, status) {
   floor.position.y = -.05;
   ground.add(floor);
   const terrainInfo = { hasElevation: false };
-  const trafficSimulation = addStreetLife(scene, roads);
+  const trafficSimulation = addStreetLife(scene, roads, undefined, mobileQuality);
   const railSimulation = addRailTransit(scene,data.elements||[],location);
   const simulation = { update(dt,time) { trafficSimulation.update(dt,time); railSimulation.update(dt); } };
   const water = ways.filter(w => w.tags?.natural === "water" || w.tags?.water || w.tags?.waterway);
