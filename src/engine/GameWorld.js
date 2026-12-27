@@ -82,43 +82,67 @@ export class GameWorld {
   }
 
   createRoads() {
-    const roadMat = this.mat("#343a3e");
-    const sidewalkMat = this.mat("#b5b5a9");
+    const roadMat = this.mat("#30363a");
+    const sidewalkMat = this.mat("#b8b7ad");
+    const curbMat = this.mat("#d1cec2");
+    const lineMat = new THREE.MeshStandardMaterial({ color: "#e7dfc5", roughness: 0.8 });
+    const crossMat = new THREE.MeshStandardMaterial({ color: "#e9e6d9", roughness: 0.9 });
+    const addGroundPlane = (w, d, material, x, z, y = 0.01) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      return mesh;
+    };
+
     for (let i = -2; i <= 2; i++) {
-      const x = i * 24;
-      const vertical = new THREE.Mesh(new THREE.PlaneGeometry(10, 210), roadMat);
-      vertical.rotation.x = -Math.PI / 2;
-      vertical.position.set(x, 0.005, 0);
-      this.scene.add(vertical);
-      const horizontal = new THREE.Mesh(new THREE.PlaneGeometry(210, 10), roadMat);
-      horizontal.rotation.x = -Math.PI / 2;
-      horizontal.position.set(0, 0.006, x);
-      this.scene.add(horizontal);
+      const axis = i * 24;
+      addGroundPlane(10.5, 220, roadMat, axis, 0, 0.006);
+      addGroundPlane(220, 10.5, roadMat, 0, axis, 0.007);
+
       [-1, 1].forEach(side => {
-        const walkV = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 210), sidewalkMat);
-        walkV.rotation.x = -Math.PI / 2;
-        walkV.position.set(x + side * 6.2, 0.02, 0);
-        this.scene.add(walkV);
-        const walkH = new THREE.Mesh(new THREE.PlaneGeometry(210, 2.2), sidewalkMat);
-        walkH.rotation.x = -Math.PI / 2;
-        walkH.position.set(0, 0.02, x + side * 6.2);
-        this.scene.add(walkH);
+        addGroundPlane(2.5, 220, sidewalkMat, axis + side * 6.5, 0, 0.018);
+        addGroundPlane(220, 2.5, sidewalkMat, 0, axis + side * 6.5, 0.019);
+        addGroundPlane(0.22, 220, curbMat, axis + side * 5.15, 0, 0.035);
+        addGroundPlane(220, 0.22, curbMat, 0, axis + side * 5.15, 0.036);
       });
-      for (let j = -9; j <= 9; j++) {
-        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 2.8), this.mat("#d9d4b8"));
-        dash.rotation.x = -Math.PI / 2;
-        dash.position.set(x, 0.025, j * 8);
-        this.scene.add(dash);
-        const dash2 = dash.clone();
-        dash2.position.set(j * 8, 0.025, x);
-        dash2.rotation.z = Math.PI / 2;
-        this.scene.add(dash2);
+
+      for (let j = -10; j <= 10; j++) {
+        const p = j * 9;
+        addGroundPlane(0.13, 3.1, lineMat, axis - 2.55, p, 0.025);
+        addGroundPlane(0.13, 3.1, lineMat, axis + 2.55, p, 0.025);
+        addGroundPlane(3.1, 0.13, lineMat, p, axis - 2.55, 0.026);
+        addGroundPlane(3.1, 0.13, lineMat, p, axis + 2.55, 0.026);
       }
+
+      // Crosswalks at every grid intersection.
+      for (const side of [-1, 1]) {
+        for (let k = -4; k <= 4; k++) {
+          const offset = k * 0.82;
+          addGroundPlane(0.48, 3.8, crossMat, axis + side * 7.1, axis + offset, 0.031);
+          addGroundPlane(3.8, 0.48, crossMat, axis + offset, axis + side * 7.1, 0.032);
+        }
+      }
+    }
+
+    // Raised pedestrian islands and subtle road-edge markings.
+    for (let i = -2; i <= 2; i++) {
+      const axis = i * 24;
+      [-1, 1].forEach(side => {
+        addGroundPlane(0.12, 220, lineMat, axis + side * 4.85, 0, 0.022);
+        addGroundPlane(220, 0.12, lineMat, 0, axis + side * 4.85, 0.023);
+      });
     }
   }
 
   createBuildings() {
-    const palette = ["#b8b2a5", "#9caaa9", "#c3b9a7", "#8f9da2", "#c7c2b8", "#a9aaa0"];
+    const palette = ["#aaa69c", "#929f9f", "#c2b9a8", "#858f91", "#c7c1b5", "#a6a69d", "#b5a99b"];
+    const glassMats = [
+      new THREE.MeshStandardMaterial({ color: "#49616a", roughness: 0.22, metalness: 0.16 }),
+      new THREE.MeshStandardMaterial({ color: "#718b91", roughness: 0.28, metalness: 0.12 }),
+      new THREE.MeshStandardMaterial({ color: "#354d57", roughness: 0.2, metalness: 0.2 })
+    ];
     let index = 1;
     for (let gx = -2; gx < 2; gx++) {
       for (let gz = -2; gz < 2; gz++) {
@@ -127,31 +151,62 @@ export class GameWorld {
         for (let i = 0; i < 5; i++) {
           const x = cx + (rand(index++) - 0.5) * 10;
           const z = cz + (rand(index++) - 0.5) * 10;
-          const w = 4 + rand(index++) * 5;
-          const d = 4 + rand(index++) * 5;
-          const h = 5 + rand(index++) * 24;
-          const building = this.box(w, h, d, palette[Math.floor(rand(index++) * palette.length)], x, 0, z);
+          const w = 4.5 + rand(index++) * 4.5;
+          const d = 4.5 + rand(index++) * 4.5;
+          const h = 7 + rand(index++) * 27;
+          const floors = Math.max(2, Math.floor(h / 3));
+          const wallColor = palette[Math.floor(rand(index++) * palette.length)];
+          const building = this.box(w, h, d, wallColor, x, 0, z);
           this.buildings.push(building);
-          const roof = this.box(w * 0.72, 0.22, d * 0.72, "#69777a", x, h, z, false);
+
+          const roof = this.box(w * 0.82, 0.18, d * 0.82, "#737b79", x, h, z, false);
           roof.castShadow = false;
-          const glassMat = new THREE.MeshStandardMaterial({ color:"#526d78", roughness:0.28, metalness:0.18 });
-          const cols=Math.max(2,Math.floor(w/1.25));
-          const rows=Math.max(2,Math.floor(h/2.3));
-          for(let row=0;row<rows;row++){
-            for(let col=0;col<cols;col++){
-              const pane=new THREE.Mesh(new THREE.BoxGeometry(0.58,0.92,0.055),glassMat);
-              pane.position.set(x-w/2+(col+0.5)*w/cols,1.25+row*(h-1.8)/rows,z+d/2+0.035);
+          const glassMat = glassMats[Math.floor(rand(index++) * glassMats.length)];
+          const colsFront = Math.max(2, Math.floor(w / 1.15));
+          const colsSide = Math.max(2, Math.floor(d / 1.15));
+
+          for (let floor = 0; floor < floors; floor++) {
+            const y = 1.35 + floor * 2.65;
+            for (let col = 0; col < colsFront; col++) {
+              const px = x - w / 2 + (col + 0.5) * w / colsFront;
+              const pane = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.12, 0.065), glassMat);
+              pane.position.set(px, y, z + d / 2 + 0.045);
               this.scene.add(pane);
-              const sidePane=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.92,0.58),glassMat);
-              sidePane.position.set(x+w/2+0.035,1.25+row*(h-1.8)/rows,z-d/2+(col+0.5)*d/cols);
-              this.scene.add(sidePane);
+              const sill = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.12), this.mat("#777d79"));
+              sill.position.set(px, y - 0.61, z + d / 2 + 0.07);
+              this.scene.add(sill);
+            }
+            for (let col = 0; col < colsSide; col++) {
+              const pz = z - d / 2 + (col + 0.5) * d / colsSide;
+              const pane = new THREE.Mesh(new THREE.BoxGeometry(0.065, 1.12, 0.68), glassMat);
+              pane.position.set(x + w / 2 + 0.045, y, pz);
+              this.scene.add(pane);
+            }
+          }
+
+          // Rooftop utility equipment gives buildings a less block-like silhouette.
+          const unit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.7), this.mat("#777d7a"));
+          unit.position.set(x + w * 0.22, h + 0.35, z - d * 0.18);
+          unit.castShadow = true;
+          this.scene.add(unit);
+
+          // A few buildings get shallow balconies.
+          if (rand(index++) > 0.48 && h > 12) {
+            for (let floor = 1; floor < Math.min(floors, 5); floor++) {
+              const balcony = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.1, 0.62), this.mat("#777f7d"));
+              balcony.position.set(x, floor * 2.65 + 0.65, z + d / 2 + 0.28);
+              balcony.castShadow = true;
+              this.scene.add(balcony);
+              const rail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.36, 0.055), this.mat("#596564"));
+              rail.position.set(x, floor * 2.65 + 0.86, z + d / 2 + 0.57);
+              this.scene.add(rail);
             }
           }
         }
       }
     }
-    this.addShop(7, 0, -7, "#d5a16f", "CAFE");
-    this.addShop(-7, 0, 7, "#829eae", "STORE");
+    this.addShop(7, 0, -7, "#b77e59", "CAFE");
+    this.addShop(-7, 0, 7, "#718c9a", "STORE");
   }
 
   addShop(x, y, z, color, label) {
@@ -164,18 +219,60 @@ export class GameWorld {
   }
 
   createStreetProps() {
-    for (let i = 0; i < 42; i++) {
+    const metal = this.mat("#454e4d", 0.62);
+    const warmLamp = new THREE.MeshStandardMaterial({ color: "#f4dca7", emissive: "#f0c77d", emissiveIntensity: 0.25 });
+    const treeTrunk = this.mat("#62503e");
+    const treeLeaves = [this.mat("#496d55"), this.mat("#5d795b"), this.mat("#718363")];
+
+    // Trees are kept inside blocks rather than placed over roads.
+    for (let i = 0; i < 54; i++) {
       const x = (rand(i + 100) - 0.5) * 190;
       const z = (rand(i + 200) - 0.5) * 190;
-      if (Math.abs((x / 24) - Math.round(x / 24)) < 0.38 || Math.abs((z / 24) - Math.round(z / 24)) < 0.38) continue;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 2.2, 7), this.mat("#68513d"));
-      trunk.position.set(x, 1.1, z);
+      if (Math.abs(x / 24 - Math.round(x / 24)) < 0.42 || Math.abs(z / 24 - Math.round(z / 24)) < 0.42) continue;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 2.3, 8), treeTrunk);
+      trunk.position.set(x, 1.15, z);
       trunk.castShadow = true;
       this.scene.add(trunk);
-      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.35, 1), this.mat(i % 2 ? "#557b60" : "#66856a"));
-      crown.position.set(x, 2.8, z);
+      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25 + rand(i + 300) * 0.45, 1), treeLeaves[i % treeLeaves.length]);
+      crown.position.set(x, 2.85, z);
       crown.castShadow = true;
       this.scene.add(crown);
+    }
+
+    // Street lamps along the sidewalks.
+    for (let axisIndex = -2; axisIndex <= 2; axisIndex++) {
+      const axis = axisIndex * 24;
+      for (let p = -84; p <= 84; p += 28) {
+        for (const side of [-1, 1]) {
+          const x = axis + side * 7.7;
+          const z = p;
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 5.2, 8), metal);
+          pole.position.set(x, 2.6, z);
+          pole.castShadow = true;
+          this.scene.add(pole);
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, 0.09), metal);
+          arm.position.set(x - side * 0.42, 5.05, z);
+          this.scene.add(arm);
+          const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.3), warmLamp);
+          fixture.position.set(x - side * 0.82, 4.98, z);
+          this.scene.add(fixture);
+        }
+      }
+    }
+
+    // Benches and bins make sidewalks feel occupied.
+    for (let i = 0; i < 12; i++) {
+      const x = (i % 4 - 1.5) * 24 + (i % 2 ? 7.5 : -7.5);
+      const z = (Math.floor(i / 4) - 1) * 42;
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.48), this.mat("#80664d"));
+      seat.position.set(x, 0.55, z);
+      this.scene.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.58, 0.1), this.mat("#80664d"));
+      back.position.set(x, 0.86, z - 0.2);
+      this.scene.add(back);
+      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.8, 10), metal);
+      bin.position.set(x + 1.35, 0.4, z + 0.5);
+      this.scene.add(bin);
     }
   }
 
