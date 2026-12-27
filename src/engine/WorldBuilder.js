@@ -218,7 +218,7 @@ function pointInPolygon(p, poly) {
 export async function buildCity(scene, location, signal, status) {
   const latSpan = .0062, lonSpan = .0072 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
-  const query = \`[out:json][timeout:45];(way["building"](\${bbox});way["highway"](\${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](\${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](\${bbox});way["natural"~"wood|scrub|grassland|water"](\${bbox});way["waterway"~"river|stream|canal|riverbank"](\${bbox});way["water"](\${bbox}););out body geom;\`;
+  const query = `[out:json][timeout:45];(way["building"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox}););out body geom;`;
   const response = await fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query), signal });
   if (!response.ok) throw new Error("지도 데이터 서버에 연결하지 못했습니다.");
   const data = await response.json();
