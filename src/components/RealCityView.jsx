@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-const COORDS = {
+const LOCATIONS = {
   "서울": {
     "성수동": [127.0562, 37.5446], "홍대": [126.9236, 37.5563], "강남": [127.0276, 37.4979], "북촌": [126.9850, 37.5826]
   },
@@ -21,103 +21,124 @@ const COORDS = {
   }
 };
 
-export default function RealCityView({ apiKey, ionToken, city, district, onStatus }) {
+export default function RealCityView({ city, district, onStatus }) {
   const hostRef = useRef(null);
-  const viewerRef = useRef(null);
+  const mapRef = useRef(null);
   const keysRef = useRef({});
+
   useEffect(() => {
-    let cancelled = false;
-    let viewer;
-    let tileset;
-    let raf = 0;
-    let previous = 0;
+    const maplibre = window.maplibregl;
+    if (!maplibre || !hostRef.current) {
+      onStatus("지도 엔진을 불러오지 못했습니다. 새로고침해 주세요.");
+      return undefined;
+    }
 
-    const boot = async () => {
-      const Cesium = window.Cesium;
-      if (!Cesium) {
-        onStatus("3D 지도 엔진을 불러오지 못했습니다. 페이지를 새로고침해 주세요.");
-        return;
-      }
-      try {
-        Cesium.Ion.defaultAccessToken = ionToken;
-        viewer = new Cesium.Viewer(hostRef.current, {
-          animation: false, timeline: false, baseLayerPicker: false,
-          homeButton: false, sceneModePicker: false,
-          navigationHelpButton: false, fullscreenButton: false,
-          infoBox: false, selectionIndicator: false, baseLayer: false,
-          terrainProvider: new Cesium.EllipsoidTerrainProvider(),
-          globe: false, geocoder: Cesium.IonGeocodeProviderType.GOOGLE,
-          requestRenderMode: false, maximumRenderTimeChange: Infinity
-        });
-        viewerRef.current = viewer;
-        viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#aebbc4");
-        viewer.scene.screenSpaceCameraController.enableCollisionDetection = false;
-        viewer.scene.screenSpaceCameraController.minimumZoomDistance = 1;
-        viewer.scene.screenSpaceCameraController.maximumZoomDistance = 1200;
-        const [lon, lat] = COORDS[city]?.[district] || COORDS["서울"]["성수동"];
-        viewer.camera.setView({
-          destination: Cesium.Cartesian3.fromDegrees(lon, lat, 115),
-          orientation: { heading: Cesium.Math.toRadians(15), pitch: Cesium.Math.toRadians(-12), roll: 0 }
-        });
-        tileset = await Cesium.createGooglePhotorealistic3DTileset(
-          { key: apiKey, onlyUsingWithGoogleGeocoder: true },
-          { showCreditsOnScreen: true }
-        );
-        if (cancelled) return;
-        viewer.scene.primitives.add(tileset);
-        onStatus(city + " " + district + " 실사 3D 도시 로딩 완료");
+    const [longitude, latitude] = LOCATIONS[city]?.[district] || LOCATIONS["서울"]["성수동"];
+    const map = new maplibre.Map({
+      container: hostRef.current,
+      style: "https://tiles.openfreemap.org/styles/liberty",
+      center: [longitude, latitude],
+      zoom: 17.1,
+      pitch: 62,
+      bearing: -18,
+      maxPitch: 75,
+      minZoom: 13,
+      maxZoom: 20,
+      antialias: true,
+      attributionControl: false,
+      dragRotate: true,
+      touchPitch: true,
+      cooperativeGestures: false
+    });
+    mapRef.current = map;
+    map.addControl(new maplibre.NavigationControl({ showCompass: true, showZoom: true, visualizePitch: true }), "bottom-right");
+    map.addControl(new maplibre.ScaleControl({ maxWidth: 100, unit: "metric" }), "bottom-left");
+    map.addControl(new maplibre.AttributionControl({ compact: true }), "bottom-right");
 
-        const tick = (now) => {
-          if (cancelled || !viewer || viewer.isDestroyed()) return;
-          const dt = previous ? Math.min((now - previous) / 1000, 0.05) : 0;
-          previous = now;
-          const camera = viewer.camera;
-          const speed = (keysRef.current.ShiftLeft || keysRef.current.ShiftRight ? 24 : 9) * dt;
-          if (keysRef.current.KeyW || keysRef.current.ArrowUp) camera.moveForward(speed);
-          if (keysRef.current.KeyS || keysRef.current.ArrowDown) camera.moveBackward(speed);
-          if (keysRef.current.KeyA || keysRef.current.ArrowLeft) camera.moveLeft(speed);
-          if (keysRef.current.KeyD || keysRef.current.ArrowRight) camera.moveRight(speed);
-          if (keysRef.current.KeyQ) camera.lookLeft(1.0 * dt);
-          if (keysRef.current.KeyE) camera.lookRight(1.0 * dt);
-          raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-      } catch (error) {
-        console.error(error);
-        onStatus("실사 3D 지도를 불러오지 못했습니다. API 키와 사용 설정을 확인해 주세요.");
+    map.on("load", () => {
+      // Liberty already contains OSM-based 3D buildings in most covered areas.
+      // Add an extrusion layer when the style exposes the OpenMapTiles building source.
+      const style = map.getStyle();
+      if (style.sources?.openmaptiles && !map.getLayer("earth-sim-3d-buildings")) {
+        const labelLayer = style.layers.find((layer) => layer.type === "symbol" && layer.layout?.["text-field"]);
+        map.addLayer({
+          id: "earth-sim-3d-buildings",
+          source: "openmaptiles",
+          "source-layer": "building",
+          type: "fill-extrusion",
+          minzoom: 14,
+          filter: ["!=", ["get", "hide_3d"], true],
+          paint: {
+            "fill-extrusion-color": [
+              "interpolate", ["linear"], ["coalesce", ["get", "render_height"], 0],
+              0, "#aeb5b4", 45, "#c5c8c2", 120, "#d4d0c6"
+            ],
+            "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, ["coalesce", ["get", "render_height"], 0]],
+            "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+            "fill-extrusion-opacity": 0.94
+          }
+        }, labelLayer?.id);
       }
+      onStatus(city + " " + district + " 지도 로딩 완료");
+    });
+
+    map.on("error", (event) => {
+      if (event?.error) console.warn("Map tile error:", event.error.message);
+    });
+
+    let frame = 0;
+    let last = 0;
+    const animate = (now) => {
+      const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
+      last = now;
+      const keys = keysRef.current;
+      const fast = keys.ShiftLeft || keys.ShiftRight;
+      const distance = (fast ? 520 : 210) * dt;
+      if (keys.KeyW || keys.ArrowUp) map.panBy([0, distance], { duration: 0 });
+      if (keys.KeyS || keys.ArrowDown) map.panBy([0, -distance], { duration: 0 });
+      if (keys.KeyA || keys.ArrowLeft) map.panBy([distance, 0], { duration: 0 });
+      if (keys.KeyD || keys.ArrowRight) map.panBy([-distance, 0], { duration: 0 });
+      if (keys.KeyQ) map.rotateTo(map.getBearing() - 55 * dt, { duration: 0 });
+      if (keys.KeyE) map.rotateTo(map.getBearing() + 55 * dt, { duration: 0 });
+      frame = requestAnimationFrame(animate);
     };
+    frame = requestAnimationFrame(animate);
 
-    const down = (event) => {
+    const isTyping = (target) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName));
+    const keyDown = (event) => {
+      if (isTyping(event.target)) return;
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
-      keysRef.current[event.code] = true;
+      if (["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(event.code)) {
+        keysRef.current[event.code] = true;
+      }
     };
-    const up = (event) => { keysRef.current[event.code] = false; };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    boot();
+    const keyUp = (event) => { keysRef.current[event.code] = false; };
+    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keyup", keyUp);
+    window.addEventListener("blur", () => { keysRef.current = {}; });
 
     return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      if (viewer && !viewer.isDestroyed()) viewer.destroy();
-      viewerRef.current = null;
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keyup", keyUp);
+      map.remove();
+      mapRef.current = null;
     };
-  }, [apiKey, ionToken, onStatus, city, district]);
+  }, [onStatus]);
 
   useEffect(() => {
-    const viewer = viewerRef.current;
-    const Cesium = window.Cesium;
-    if (!viewer || !Cesium) return;
-    const [lon, lat] = COORDS[city]?.[district] || COORDS["서울"]["성수동"];
-    viewer.camera.flyTo({
-      destination: Cesium.Cartesian3.fromDegrees(lon, lat, 115),
-      orientation: { heading: Cesium.Math.toRadians(15), pitch: Cesium.Math.toRadians(-12), roll: 0 },
-      duration: 2.2
+    const map = mapRef.current;
+    if (!map) return;
+    const [longitude, latitude] = LOCATIONS[city]?.[district] || LOCATIONS["서울"]["성수동"];
+    map.flyTo({
+      center: [longitude, latitude],
+      zoom: 17.1,
+      pitch: 62,
+      bearing: -18,
+      duration: 1800,
+      essential: true
     });
   }, [city, district]);
 
-  return <div className="real-city-host" ref={hostRef} aria-label="실사 3D 도시 탐험 화면" />;
+  return <div className="real-city-host" ref={hostRef} aria-label="3D 도시 지도 탐험 화면" />;
 }
