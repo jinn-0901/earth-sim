@@ -25,10 +25,6 @@ export default function RealCityView({ apiKey, ionToken, city, district, onStatu
   const hostRef = useRef(null);
   const viewerRef = useRef(null);
   const keysRef = useRef({});
-  const locationRef = useRef({ city, district });
-
-  useEffect(() => { locationRef.current = { city, district }; }, [city, district]);
-
   useEffect(() => {
     let cancelled = false;
     let viewer;
@@ -109,7 +105,7 @@ export default function RealCityView({ apiKey, ionToken, city, district, onStatu
       if (viewer && !viewer.isDestroyed()) viewer.destroy();
       viewerRef.current = null;
     };
-  }, [apiKey, ionToken, onStatus]);
+  }, [apiKey, ionToken, onStatus, city, district]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
