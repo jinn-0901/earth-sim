@@ -1,8 +1,6 @@
 import * as THREE from "three";
 
 const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
-const ORIGIN_EAST = 0;
-const ORIGIN_NORTH = 0;
 const LAYER_COLORS = [
   "#303638", "#a7a49d", "#888780", "#5f7955", "#47758a", "#aaa69d",
   "#e4e1d9", "#d4b64f", "#c4ad7c", "#777a79", "#85847d", "#c9b17e",
@@ -183,7 +181,6 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
   if (!ring || ring.length < 3 || ring.length > 1000) return;
   const points = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
   footprints.push(points);
-  const base = building.baseY - groundOffset;
   const bottom = Math.min(building.bottomY, building.baseY) - groundOffset;
   const top = building.baseY + building.height - groundOffset;
   const height = top - bottom;
