@@ -20,7 +20,7 @@ function buildingMaterial(i,tags){
  const palette=palettes[category],tone=tags["building:colour"]||tags.colour;
  const materialColor=material.includes("brick")?"#a97861":material.includes("concrete")?"#b9b8b2":material.includes("wood")?"#a98664":material.includes("glass")?"#82999a":material.includes("stone")?"#b7b0a2":null;
  const color=tone&&/^#[0-9a-f]{3,8}$/i.test(tone)?tone:(materialColor||palette[(i*7+Math.floor(i/3))%palette.length]);
- return new THREE.MeshStandardMaterial({color,roughness:category==="commercial"?.68:.9,metalness:category==="commercial"?.08:.015,side:THREE.DoubleSide});
+ return new THREE.MeshPhysicalMaterial({color,roughness:category==="commercial"?.42:.82,metalness:category==="commercial"?.12:.025,clearcoat:category==="commercial"?.22:.04,clearcoatRoughness:.72,side:THREE.DoubleSide});
 }
 function ribbon(scene,pts,width,y,color,terrain=null){
  if(pts.length<2)return;
@@ -92,7 +92,7 @@ function addBuilding(scene,w,o,i,obstacles,terrain){
  const fallbackLevels=category==="house"?1+(i%2):category==="apartments"?4+(i%7):category==="industrial"?1+(i%2):category==="civic"?2+(i%4):2+(i%5);
  const height=clamp(Number.isFinite(tagHeight)&&tagHeight>3?tagHeight:(Number.isFinite(levels)&&levels>0?clamp(levels,1,30)*3.05:fallbackLevels*3.05),category==="house"?3.5:4,90);
  const shape=new THREE.Shape();pts.forEach((p,j)=>j?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));shape.closePath();
- const wallGeo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
+ const wallGeo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.075,bevelThickness:.075,curveSegments:1});
  wallGeo.rotateX(-Math.PI/2);wallGeo.computeVertexNormals();
  const center=pts.reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);
  const baseY=terrain.heightAt(center[0],center[1]);const wall=new THREE.Mesh(wallGeo,buildingMaterial(i,tags));wall.position.y=baseY+.025;scene.add(wall);
@@ -115,10 +115,10 @@ function addBuilding(scene,w,o,i,obstacles,terrain){
   const unit=new THREE.Mesh(new THREE.BoxGeometry(Math.min(5,bw*.24),1.2,Math.min(4,bz*.22)),new THREE.MeshStandardMaterial({color:"#737c7b",roughness:.82}));unit.position.set(bounds.minX+bw*.68,baseY+height+.62,bounds.minZ+bz*.62);scene.add(unit);
  }
  const glassColors=["#344f59","#536b70","#728286","#425c66","#899797"];
- const glass=new THREE.MeshStandardMaterial({color:glassColors[(i*7)%glassColors.length],roughness:.24,metalness:.18,side:THREE.DoubleSide});
- const frame=new THREE.MeshStandardMaterial({color:String(tags["building:material"]||"").includes("brick")?"#8d8174":"#d0c9bd",roughness:.8});
+ const glass=new THREE.MeshPhysicalMaterial({color:glassColors[(i*7)%glassColors.length],roughness:.16,metalness:.32,ior:1.46,transmission:.035,thickness:.12,clearcoat:1,clearcoatRoughness:.12,side:THREE.DoubleSide});
+ const frame=new THREE.MeshStandardMaterial({color:String(tags["building:material"]||"").includes("brick")?"#806f62":"#aaa69d",roughness:.68,metalness:.08});
  const floors=Math.max(1,Math.min(24,Math.floor((height-.5)/3.05)));
- const windowGeo=new THREE.PlaneGeometry(1,1),sillGeo=new THREE.BoxGeometry(1,.075,.075);
+ const windowGeo=new THREE.BoxGeometry(1,1,.13),sillGeo=new THREE.BoxGeometry(1,.09,.16),lintelGeo=new THREE.BoxGeometry(1,.09,.14),jambGeo=new THREE.BoxGeometry(.075,1,.14);
  let windowCount=0;
  const placements=[];
  for(let edge=0;edge<pts.length;edge++){
@@ -138,12 +138,12 @@ function addBuilding(scene,w,o,i,obstacles,terrain){
   }
  }
  if(windowCount){
-  const windows=new THREE.InstancedMesh(windowGeo,glass,windowCount),sills=new THREE.InstancedMesh(sillGeo,frame,windowCount),dummy=new THREE.Object3D();
+  const windows=new THREE.InstancedMesh(windowGeo,glass,windowCount),sills=new THREE.InstancedMesh(sillGeo,frame,windowCount),lintels=new THREE.InstancedMesh(lintelGeo,frame,windowCount),jambs=new THREE.InstancedMesh(jambGeo,frame,windowCount*2),dummy=new THREE.Object3D();
   placements.forEach((v,n)=>{
    dummy.position.set(v.x,v.y,v.z);dummy.rotation.set(0,v.angle,0);dummy.scale.set(v.w,v.h,1);dummy.updateMatrix();windows.setMatrixAt(n,dummy.matrix);
-   dummy.position.set(v.x,v.y-v.h/2-.04,v.z);dummy.scale.set(v.w+.12,1,1);dummy.updateMatrix();sills.setMatrixAt(n,dummy.matrix);
+   dummy.position.set(v.x,v.y-v.h/2-.055,v.z);dummy.scale.set(v.w+.12,1,1);dummy.updateMatrix();sills.setMatrixAt(n,dummy.matrix);dummy.position.set(v.x,v.y+v.h/2+.055,v.z);dummy.scale.set(v.w+.12,1,1);dummy.updateMatrix();lintels.setMatrixAt(n,dummy.matrix);for(let side=0;side<2;side++){dummy.position.set(v.x+(side?1:-1)*(v.w/2+.035),v.y,v.z);dummy.scale.set(1,v.h+.12,1);dummy.updateMatrix();jambs.setMatrixAt(n*2+side,dummy.matrix);}
   });
-  windows.instanceMatrix.needsUpdate=true;sills.instanceMatrix.needsUpdate=true;scene.add(windows,sills);
+  windows.instanceMatrix.needsUpdate=true;sills.instanceMatrix.needsUpdate=true;lintels.instanceMatrix.needsUpdate=true;jambs.instanceMatrix.needsUpdate=true;scene.add(windows,sills,lintels,jambs);
   if(category==="apartments"||category==="commercial"){
    const balconyMat=new THREE.MeshStandardMaterial({color:"#777e7b",roughness:.72,metalness:.18}),balconyGeo=new THREE.BoxGeometry(1,.12,.62),railGeo=new THREE.BoxGeometry(1,.48,.055);
    const selected=placements.filter((v,n)=>n%3===0&&v.y<baseY+height-2),balconies=new THREE.InstancedMesh(balconyGeo,balconyMat,selected.length),rails=new THREE.InstancedMesh(railGeo,frame,selected.length);
@@ -334,8 +334,8 @@ export default function RealCityView({location,onStatus}){
   try{
    scene=new THREE.Scene();scene.background=new THREE.Color("#a9c4d2");scene.fog=new THREE.Fog("#a9c4d2",220,620);
    camera=new THREE.PerspectiveCamera(66,Math.max(.1,el.clientWidth/el.clientHeight),.1,1000);
-   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
-   const ambient=new THREE.HemisphereLight(0xf4f8ff,0x777b65,1.45);scene.add(ambient);const sun=new THREE.DirectionalLight(0xfff0d8,3.0);sun.position.set(-80,120,60);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-480;sun.shadow.camera.right=480;sun.shadow.camera.top=480;sun.shadow.camera.bottom=-480;sun.shadow.camera.near=1;sun.shadow.camera.far=900;sun.shadow.bias=-0.00018;sun.shadow.normalBias=.035;sun.shadow.radius=3;scene.add(sun);
+   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance",stencil:false,depth:true});renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.info.autoReset=true;el.appendChild(renderer.domElement);
+   const ambient=new THREE.HemisphereLight(0xf4f8ff,0x777b65,1.45);scene.add(ambient);const sun=new THREE.DirectionalLight(0xfff0d8,3.0);sun.position.set(-80,120,60);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.camera.left=-300;sun.shadow.camera.right=300;sun.shadow.camera.top=300;sun.shadow.camera.bottom=-300;sun.shadow.camera.near=1;sun.shadow.camera.far=700;sun.shadow.bias=-0.00012;sun.shadow.normalBias=.025;sun.shadow.radius=2;scene.add(sun);
    
    const status=document.createElement("div");status.className="world-loading";status.textContent=location.label+" 주변 도로와 건물 불러오는 중";el.appendChild(status);
    
