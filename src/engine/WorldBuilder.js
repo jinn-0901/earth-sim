@@ -154,7 +154,6 @@ function addBuilding(way, origin, index, buildings, architecture) {
   const area = polygonArea(pts);
   if (area < 14 || area > 40000) return;
   const tags = way.tags || {}, type = category(tags), m = materials();
-  void palettes[type];
   const levels = parseFloat(tags["building:levels"]), tagged = parseFloat(tags.height);
   const guess = type === "commercial" ? 5 + Math.floor(seeded(index) * 10) : type === "apartment" ? 8 + Math.floor(seeded(index) * 10) : 2 + Math.floor(seeded(index) * 4);
   const height = clamp(tagged > 3 ? tagged : (levels > 0 ? levels : guess) * 3.15, 4.5, 250);

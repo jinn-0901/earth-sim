@@ -2,7 +2,7 @@ name: Validate winter facade changes
 on:
   push:
     branches:
-      - validate/winter-facade
+      - validate-winter-facade
 jobs:
   build:
     runs-on: ubuntu-latest
