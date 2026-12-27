@@ -513,11 +513,41 @@ function addDetailedFacade(points, bottom, top, type, variant, parent) {
   parent.add(details);
 }
 
+function roundPolygonCorners(points, radius = 1.15, segments = 4) {
+  if (points.length < 4) return points;
+  const rounded = [];
+  for (let i = 0; i < points.length; i++) {
+    const prev = points[(i - 1 + points.length) % points.length];
+    const curr = points[i];
+    const next = points[(i + 1) % points.length];
+    const toPrev = [prev[0] - curr[0], prev[1] - curr[1]];
+    const toNext = [next[0] - curr[0], next[1] - curr[1]];
+    const lenPrev = Math.hypot(...toPrev), lenNext = Math.hypot(...toNext);
+    if (lenPrev < .05 || lenNext < .05) { rounded.push(curr); continue; }
+    const r = Math.min(radius, lenPrev * .22, lenNext * .22);
+    const start = [curr[0] + toPrev[0] / lenPrev * r, curr[1] + toPrev[1] / lenPrev * r];
+    const end = [curr[0] + toNext[0] / lenNext * r, curr[1] + toNext[1] / lenNext * r];
+    for (let step = 0; step <= segments; step++) {
+      const t = step / segments, u = 1 - t;
+      rounded.push([
+        u * u * start[0] + 2 * u * t * curr[0] + t * t * end[0],
+        u * u * start[1] + 2 * u * t * curr[1] + t * t * end[1]
+      ]);
+    }
+  }
+  return rounded;
+}
 function createBuilding(tile, building, originEast, originNorth, groundOffset, parent, footprints, detailed = false) {
   const ring = building.rings[0];
   if (!ring || ring.length < 3 || ring.length > 1000) return;
-  const points = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
-  footprints.push(points);
+  const footprintPoints = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
+  footprints.push(footprintPoints);
+  const footprintArea = Math.abs(footprintPoints.reduce((sum,p,i)=>{
+    const q=footprintPoints[(i+1)%footprintPoints.length];return sum+p[0]*q[1]-q[0]*p[1];
+  },0)/2);
+  const points = footprintPoints.length >= 4
+    ? roundPolygonCorners(footprintPoints, Math.min(1.5, Math.sqrt(footprintArea) * .035), 4)
+    : footprintPoints;
   const bottom = building.baseY - groundOffset;
   const top = building.baseY + building.height - groundOffset;
   const height = top - bottom;
@@ -562,25 +592,18 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
     rail.instanceMatrix.needsUpdate=true;rail.castShadow=true;parent.add(rail);
   }
 
-  const roofPositions = [], roofUvs = [];
-  points.forEach(p => { roofPositions.push(p[0], top + .025, p[1]); roofUvs.push(p[0] / 12, p[1] / 12); });
-  const roofGeometry = new THREE.BufferGeometry();
-  roofGeometry.setAttribute("position", new THREE.Float32BufferAttribute(roofPositions, 3));
-  roofGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(roofUvs, 2));
-  const roofIndices = building.roofIndices.filter(i => i < points.length);
-  if (roofIndices.length >= 3) roofGeometry.setIndex(roofIndices);
-  else {
-    const shape = new THREE.Shape();
-    points.forEach((p, i) => i ? shape.lineTo(p[0], -p[1]) : shape.moveTo(p[0], -p[1]));
-    shape.closePath();
-    const fallback = new THREE.ShapeGeometry(shape);
-    fallback.rotateX(-Math.PI / 2);
-    fallback.translate(0, top + .025, 0);
-    parent.add(new THREE.Mesh(fallback, new THREE.MeshStandardMaterial({ color: building.type === 2 ? "#5b5148" : "#777b7b", roughness: .95, side: THREE.DoubleSide })));
-    addRoofDetails(points, top, parent, building.type);
-    return;
+  const roofShape = new THREE.Shape();
+  points.forEach((p,i)=>i?roofShape.lineTo(p[0],-p[1]):roofShape.moveTo(p[0],-p[1]));
+  roofShape.closePath();
+  const roofGeometry = new THREE.ShapeGeometry(roofShape, 2);
+  roofGeometry.rotateX(-Math.PI / 2);
+  roofGeometry.translate(0, top + .025, 0);
+  const roofPositions = roofGeometry.attributes.position;
+  const roofUvs = roofGeometry.attributes.uv;
+  for(let i=0;i<roofPositions.count;i++){
+    roofUvs.setXY(i,roofPositions.getX(i)/12,roofPositions.getZ(i)/12);
   }
-  roofGeometry.computeVertexNormals();
+  roofUvs.needsUpdate=true;
   const roofKind=building.type===2?"tile":building.type===3?"wood":"stone";
   parent.add(new THREE.Mesh(roofGeometry, new THREE.MeshStandardMaterial({
     map:roofTexture(roofKind,building.variant),
