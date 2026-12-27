@@ -161,16 +161,6 @@ function addBuilding(way, origin, index, buildings, architecture) {
   const shape = shapeFrom(pts);
   const roofGeo = new THREE.ShapeGeometry(shape); roofGeo.rotateX(-Math.PI / 2);
   const roof = new THREE.Mesh(roofGeo, m.snow); roof.position.y = height + .05; architecture.add(roof);
-  // 1층 위 처마와 옥상 설비로 입체감을 줍니다.
-  pts.forEach((a, i) => {
-    const b = pts[(i + 1) % pts.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    [[ground, .25, .7], [height + .3, .6, .35]].forEach(([y, h, d]) => {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(len, h, d), m.trim);
-      box.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
-      box.rotation.y = Math.atan2(a[1] - b[1], b[0] - a[0]);
-      architecture.add(box);
-    });
-  });
   buildings.push(pts);
 }
 function addPark(way, origin, parks) {
@@ -221,71 +211,7 @@ function addTrees(scene, roads, parks, buildings) {
   crowns.forEach((m, i) => { m.count = ci[i]; m.instanceMatrix.needsUpdate = true; treeGroup.add(m); });
 }
 
-async function addTerrain(scene, location, signal) {
-  const rows = 9, cols = 9, span = 0.018;
-  const points = [];
-  for (let z = 0; z < rows; z++) for (let x = 0; x < cols; x++) {
-    const lat = location.lat + (0.5 - z / (rows - 1)) * span;
-    const lon = location.lon + (x / (cols - 1) - 0.5) * span / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
-    points.push(lat.toFixed(5) + "," + lon.toFixed(5));
-  }
-  let heights = null;
-  try {
-    const url = "https://api.opentopodata.org/v1/srtm30m?locations=" + points.join("|");
-    const response = await fetch(url, { signal });
-    if (response.ok) {
-      const data = await response.json();
-      if (data.results?.length === points.length) heights = data.results.map(v => Number.isFinite(v.elevation) ? v.elevation : null);
-    }
-  } catch (e) {
-    if (e.name === "AbortError") throw e;
-  }
-  const valid = (heights || []).filter(Number.isFinite);
-  const base = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : 25;
-  const min = valid.length ? Math.min(...valid) : base;
-  const max = valid.length ? Math.max(...valid) : base;
-  const width = 4200, depth = 4200, segments = 112;
-  const values = heights || points.map((_, i) => {
-    const x = i % cols, z = Math.floor(i / cols), edge = Math.min(x, z, cols - 1 - x, rows - 1 - z);
-    return base + Math.max(0, 3 - edge) * 2.4;
-  });
-  const sample = (gx, gz) => {
-    const x = clamp(gx, 0, cols - 1), z = clamp(gz, 0, rows - 1);
-    const x0 = Math.floor(x), z0 = Math.floor(z), x1 = Math.min(cols - 1, x0 + 1), z1 = Math.min(rows - 1, z0 + 1);
-    const tx = x - x0, tz = z - z0;
-    const at = (xx, zz) => Number.isFinite(values[zz * cols + xx]) ? values[zz * cols + xx] : base;
-    const a = at(x0,z0) * (1-tx) + at(x1,z0) * tx;
-    const b = at(x0,z1) * (1-tx) + at(x1,z1) * tx;
-    return (a * (1-tz) + b * tz) - base;
-  };
-  const geo = new THREE.PlaneGeometry(width, depth, segments, segments);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const gx = (pos.getX(i) / width + .5) * (cols - 1);
-    const gz = (pos.getZ(i) / depth + .5) * (rows - 1);
-    pos.setY(i, sample(gx, gz));
-  }
-  geo.computeVertexNormals();
-  const terrainMat = new THREE.MeshStandardMaterial({ color: "#78816c", roughness: 1, metalness: 0 });
-  const terrain = new THREE.Mesh(geo, terrainMat);
-  terrain.position.y = -0.18;
-  terrain.receiveShadow = true;
-  scene.add(terrain);
-  const geology = new THREE.Group();
-  const colors = ["#68775f", "#7d866e", "#8b8a73"];
-  for (let i = 0; i < 3; i++) {
-    const contour = new THREE.Mesh(
-      new THREE.PlaneGeometry(width * (1 - i * .12), depth * (1 - i * .12), 56, 56),
-      new THREE.MeshStandardMaterial({ color: colors[i], roughness: 1, transparent: true, opacity: .12, wireframe: false })
-    );
-    contour.rotation.x = -Math.PI / 2;
-    contour.position.y = -1.5 - i * .35;
-    geology.add(contour);
-  }
-  scene.add(geology);
-  return { terrain, elevationRange: max - min, hasElevation: Boolean(heights) };
-}
+
 function makeCar(color) {
   const car = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: .38, metalness: .24 });
@@ -387,7 +313,7 @@ function addStreetLife(scene, roads) {
 }
 
 export async function buildCity(scene, location, signal, status) {
-  const latSpan = .0062, lonSpan = .0072 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
+  const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
   const query = `[out:json][timeout:45];(way["building"](${bbox});way["highway"](${bbox});way["leisure"~"park|garden|playground|pitch|recreation_ground"](${bbox});way["landuse"~"grass|meadow|forest|orchard|village_green|farmland"](${bbox});way["natural"~"wood|scrub|grassland|water"](${bbox});way["waterway"~"river|stream|canal|riverbank"](${bbox});way["water"](${bbox}););out body geom;`;
   const response = await fetch(OVERPASS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query), signal });
@@ -403,8 +329,14 @@ export async function buildCity(scene, location, signal, status) {
   ways.filter(w => w.tags?.leisure || w.tags?.landuse || w.tags?.natural === "wood").slice(0, 120).forEach(w => addPark(w, location, parks));
   buildingData.slice(0, 1000).forEach((w, i) => addBuilding(w, location, i, buildings, architecture));
   addTrees(scene, roads, parks, buildings);
-  const terrainInfo = await addTerrain(scene, location, signal);
-  if (signal.aborted) return null;
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(2000, 2000),
+    new THREE.MeshStandardMaterial({ color: "#aeb6c4", roughness: 1 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -.05;
+  ground.add(floor);
+  const terrainInfo = { hasElevation: false };
   const simulation = addStreetLife(scene, roads);
   const water = ways.filter(w => w.tags?.natural === "water" || w.tags?.water || w.tags?.waterway);
   water.slice(0, 100).forEach(w => {

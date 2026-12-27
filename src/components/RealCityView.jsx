@@ -36,9 +36,9 @@ export default function RealCityView({ location, onStatus }) {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#35406b"); scene.fog=new THREE.FogExp2("#35406b",.0022);
       camera=new THREE.PerspectiveCamera(62,el.clientWidth/Math.max(1,el.clientHeight),.1,2400);
       renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance",alpha:false});
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75)); renderer.setSize(el.clientWidth,el.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.08;
-      renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
+      renderer.shadowMap.enabled=false; renderer.shadowMap.type=THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
       composer=new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene,camera));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(el.clientWidth,el.clientHeight),.45,.4,.8));
