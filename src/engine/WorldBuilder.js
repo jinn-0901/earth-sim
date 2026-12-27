@@ -115,9 +115,8 @@ function addBuilding(way, origin, index, buildings, architecture) {
   const frameMat = new THREE.MeshStandardMaterial({ color: type === "commercial" ? "#687879" : "#ded8ca", roughness: .65, metalness: .1 });
   const windowGeo = new THREE.BoxGeometry(1, 1, .1);
   const frameGeo = new THREE.BoxGeometry(1.14, 1.18, .13);
-  const windows = [], frames = [];
+  const windows = [];
   const floorCount = Math.max(1, Math.min(30, Math.floor((height - .35) / 3.15)));
-  const isGlassTower = type === "commercial" && height > 18;
   const spacing = type === "industrial" ? 5.8 : type === "commercial" ? 2.8 : type === "apartment" ? 3.35 : 4.1;
   for (let edge = 0; edge < pts.length; edge++) {
     const a = pts[edge], b = pts[(edge + 1) % pts.length];
