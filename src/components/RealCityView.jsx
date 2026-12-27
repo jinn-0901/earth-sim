@@ -54,7 +54,6 @@ export default function RealCityView({ apiKey, ionToken, city, district, onStatu
           requestRenderMode: false, maximumRenderTimeChange: Infinity
         });
         viewerRef.current = viewer;
-        viewer.scene.globe.show = false;
         viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#aebbc4");
         viewer.scene.screenSpaceCameraController.enableCollisionDetection = false;
         viewer.scene.screenSpaceCameraController.minimumZoomDistance = 1;
