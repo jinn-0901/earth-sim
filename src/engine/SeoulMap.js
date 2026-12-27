@@ -653,7 +653,7 @@ function createDaelimWarehouse(tile, building, originEast, originNorth, groundOf
   return true;
 }
 
-function createProps(tile, props, originEast, originNorth, groundOffset, parent) {
+function createProps(tile, props, originEast, originNorth, groundOffset, parent, options = {}) {
   const records = props.map(p => {
     const [x, z] = worldPoint(tile, p.x, p.z, originEast, originNorth);
     return { type:p.type, x, z, y:p.y-groundOffset, angle:-p.angle, scale:Math.max(.45,Math.min(2.8,p.scale||1)) };
@@ -667,15 +667,41 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent)
     mesh.castShadow = geometry === trunkGeo || geometry === crownGeo;
     mesh.receiveShadow = true; parent.add(mesh);
   };
-  const trees=records.filter(p=>p.type===0||p.type===7);
+  const trees=records.filter(p=>p.type===0||p.type===7).slice(0,options.mobileQuality?85:260);
   const lamps=records.filter(p=>p.type===1),signals=records.filter(p=>p.type===2);
   const shelters=records.filter(p=>p.type===3),subways=records.filter(p=>p.type===4);
   const cars=records.filter(p=>p.type===5),poles=records.filter(p=>p.type===6);
-  const trunkGeo=new THREE.CylinderGeometry(.12,.19,2.2,6),trunkMat=new THREE.MeshStandardMaterial({color:"#65513e",roughness:1});
-  const crownGeo=new THREE.IcosahedronGeometry(1,1);
-  const crownMats=["#426647","#58794d","#71845a"].map(color=>new THREE.MeshStandardMaterial({color,roughness:1}));
-  add(trees,trunkGeo,trunkMat,(p,d)=>{const s=p.scale*(p.type===7?1.35:1);d.position.set(p.x,p.y+1.1*s,p.z);d.rotation.y=p.angle;d.scale.set(s,s,s);});
-  crownMats.forEach((mat,v)=>add(trees.filter((_,i)=>i%3===v),crownGeo,mat,(p,d)=>{const s=p.scale*(p.type===7?1.45:1);d.position.set(p.x,p.y+2.75*s,p.z);d.rotation.set(.12,p.angle,.08);d.scale.set(s*1.15,s*1.25,s*1.1);}));
+  const month=new Date().getMonth()+1;
+  const season=month>=3&&month<=5?"spring":month>=6&&month<=8?"summer":month>=9&&month<=11?"autumn":"winter";
+  const trunkGeo=new THREE.CylinderGeometry(.13,.22,1,7),branchGeo=new THREE.CylinderGeometry(.035,.08,1,5);
+  const bark=new THREE.MeshStandardMaterial({color:"#594333",roughness:1});
+  const trunkMesh=new THREE.InstancedMesh(trunkGeo,bark,trees.length);
+  const branchMesh=new THREE.InstancedMesh(branchGeo,bark,trees.length*56);
+  const leafColors=season==="spring"?["#b7c98a","#d7a6ad","#f0c9ca"]:season==="autumn"?["#b65f32","#c58a3e","#8e4937"]:season==="winter"?[]:["#315c3d","#47764a","#66844c"];
+  const leafMeshes=leafColors.map(color=>new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.72,1),new THREE.MeshStandardMaterial({color,roughness:.94}),trees.length*14));
+  const blossomMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(.105,7,6),new THREE.MeshStandardMaterial({color:"#f2dce0",roughness:.72}),trees.length*21);
+  const dummyTree=new THREE.Object3D(),up=new THREE.Vector3(0,1,0);
+  let branchCount=0,flowerCount=0;const leafCounts=leafMeshes.map(()=>0);
+  const addBranch=(a,b,radius)=>{const from=new THREE.Vector3(...a),to=new THREE.Vector3(...b),dir=to.clone().sub(from),length=dir.length();if(length<.025)return;dummyTree.position.copy(from).add(to).multiplyScalar(.5);dummyTree.quaternion.setFromUnitVectors(up,dir.normalize());dummyTree.scale.set(radius,length,radius);dummyTree.updateMatrix();branchMesh.setMatrixAt(branchCount++,dummyTree.matrix);};
+  trees.forEach((p,index)=>{
+    const random=n=>{const v=Math.sin((index+1)*127.1+n*311.7)*43758.5453;return v-Math.floor(v);};
+    const s=p.scale*(p.type===7?1.15:1),height=(4.3+random(1)*1.5)*s;
+    dummyTree.position.set(p.x,p.y+height/2,p.z);dummyTree.rotation.y=p.angle;dummyTree.scale.set(s*.72,height,s*.72);dummyTree.updateMatrix();trunkMesh.setMatrixAt(index,dummyTree.matrix);
+    for(let k=0;k<7;k++){
+      const angle=k*Math.PI*2/7+random(k+2)*.38,baseY=height*(.36+random(k+4)*.34),spread=(1.25+random(k+8)*.9)*s;
+      const tip=[p.x+Math.cos(angle)*spread,p.y+height*(.82+random(k+12)*.2),p.z+Math.sin(angle)*spread];
+      const mid=[p.x+Math.cos(angle)*spread*.48,p.y+baseY+(tip[1]-p.y-baseY)*.58,p.z+Math.sin(angle)*spread*.48];
+      const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(p.x,p.y+baseY,p.z),new THREE.Vector3(p.x+Math.cos(angle)*spread*.22,p.y+baseY+.45*s,p.z+Math.sin(angle)*spread*.22),new THREE.Vector3(...mid),new THREE.Vector3(...tip)],false,"centripetal");
+      const points=curve.getPoints(4);for(let j=0;j<points.length-1;j++)addBranch(points[j].toArray(),points[j+1].toArray(),(.085-j*.012)*s);
+      for(let t=0;t<2;t++){const side=angle+(t?1:-1)*(.55+random(k*5+t)*.45),end=[tip[0]+Math.cos(side)*.62*s,tip[1]+(.18+random(k+t+19)*.35)*s,tip[2]+Math.sin(side)*.62*s];const twig=new THREE.CatmullRomCurve3([new THREE.Vector3(...mid),new THREE.Vector3(...tip),new THREE.Vector3(...end)],false,"centripetal").getPoints(3);for(let j=0;j<twig.length-1;j++)addBranch(twig[j].toArray(),twig[j+1].toArray(),(.042-j*.009)*s);}
+      if(leafMeshes.length)for(let n=0;n<(season==="summer"?2:3);n++){const v=Math.floor(random(k*11+n+27)*leafMeshes.length),slot=leafCounts[v]++;dummyTree.position.set(tip[0]+(random(k*13+n+33)-.5)*.72*s,tip[1]+(random(k*17+n+41)-.35)*.62*s,tip[2]+(random(k*19+n+47)-.5)*.72*s);const size=(.62+random(k*23+n+51)*.35)*s;dummyTree.scale.set(size*1.05,size*.82,size);dummyTree.rotation.set(random(k+n+55),random(k+n+56)*6,random(k+n+57));dummyTree.updateMatrix();leafMeshes[v].setMatrixAt(slot,dummyTree.matrix);}
+      if(season==="spring")for(let n=0;n<3;n++){dummyTree.position.set(tip[0]+(random(k*29+n+61)-.5)*.72*s,tip[1]+(random(k*31+n+67)-.35)*.55*s,tip[2]+(random(k*37+n+71)-.5)*.72*s);dummyTree.scale.setScalar(.72+random(k+n+73)*.45);dummyTree.updateMatrix();blossomMesh.setMatrixAt(flowerCount++,dummyTree.matrix);}
+    }
+  });
+  trunkMesh.count=trees.length;trunkMesh.instanceMatrix.needsUpdate=true;trunkMesh.castShadow=true;parent.add(trunkMesh);
+  branchMesh.count=branchCount;branchMesh.instanceMatrix.needsUpdate=true;branchMesh.castShadow=true;parent.add(branchMesh);
+  leafMeshes.forEach((mesh,i)=>{mesh.count=leafCounts[i];mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;parent.add(mesh);});
+  blossomMesh.count=flowerCount;blossomMesh.instanceMatrix.needsUpdate=true;parent.add(blossomMesh);
   const poleGeo=new THREE.CylinderGeometry(.045,.075,5.2,7),poleMat=new THREE.MeshStandardMaterial({color:"#424a47",metalness:.55,roughness:.58});
   const armGeo=new THREE.BoxGeometry(1.05,.075,.075),headGeo=new THREE.BoxGeometry(.52,.16,.28);
   const headMat=new THREE.MeshStandardMaterial({color:"#f4e5bd",emissive:"#e8d39c",emissiveIntensity:.02});
@@ -797,7 +823,7 @@ export async function loadSeoulMap(scene, location, signal, status, options = {}
   const allProps=chunks.flatMap(tile=>tile.props.map(prop=>{const [x,z]=worldPoint(tile,prop.x,prop.z,east,north);return {tile,prop,distance:x*x+z*z};})).sort((a,b)=>a.distance-b.distance).slice(0,2200);
   const propsByTile=new Map();
   allProps.forEach(({tile,prop})=>{if(!propsByTile.has(tile))propsByTile.set(tile,[]);propsByTile.get(tile).push(prop);});
-  for(const [tile,props] of propsByTile)createProps(tile,props,east,north,groundOffset,parks);
+  for(const [tile,props] of propsByTile)createProps(tile,props,east,north,groundOffset,parks,{mobileQuality});
   return {
     ground, parks, architecture, buildings: footprints, groundHeightAt,
     buildingCount: footprints.length, roadCount: 0, parkCount: 0,
