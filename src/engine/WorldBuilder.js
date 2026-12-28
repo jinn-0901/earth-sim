@@ -377,7 +377,7 @@ function addBuilding(way, origin, index, buildings, architecture) {
   }
 
   // Building-part objects carry their own base elevation and can form stepped building masses.
-  buildings.push(pts);
+  buildings.push(Object.assign(pts, { height, offset, glass: style === m.glass }));
 }
 function addPark(way, origin, parks) {
   let pts = (way.geometry || []).map(p => toLocal(p, origin));
