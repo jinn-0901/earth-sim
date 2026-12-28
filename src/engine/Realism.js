@@ -102,10 +102,7 @@ export function createRealism(scene, renderer, camera, city, mobile) {
   const size = renderer.getSize(new THREE.Vector2()), now = new THREE.Vector2(), composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   if (!mobile) { const ao = new SSAOPass(scene, camera, size.x, size.y); ao.kernelRadius = .8; ao.minDistance = .00002; ao.maxDistance = .001; composer.addPass(ao); }
-  composer.addPass(new UnrealBloomPass(size.clone(), mobile ? .16 : .28, .35, .94));
-  composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
-    vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader: "uniform sampler2D tDiffuse;varying vec2 v;void main(){vec4 c=texture2D(tDiffuse,v);c.rgb*=1.-.18*smoothstep(.35,.8,distance(v,vec2(.5)));gl_FragColor=c;}" }));
+  composer.addPass(new UnrealBloomPass(size.clone(), .15, .3, .95));
   composer.addPass(new OutputPass());
   return { render(focus) { if (sun) { sun.position.set(focus.x - 90, 130, focus.z + 55); sun.target.position.copy(focus); }
     renderer.getSize(now); if (!now.equals(size)) { size.copy(now); composer.setSize(size.x, size.y); } composer.render(); }, dispose() { composer.dispose(); } };
