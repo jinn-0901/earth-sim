@@ -4,6 +4,7 @@ import { Sky } from "three/addons/objects/Sky.js";
 import { buildCity } from "../engine/WorldBuilder";
 import { applyRealWorld } from "../engine/RealWorld";
 import { createRealism } from "../engine/Realism";
+import { createLighting } from "../engine/Lighting";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function makeAvatar(scene) {
@@ -23,12 +24,6 @@ function makeAvatar(scene) {
   scene.add(root); root.userData={legs,arms}; return root;
 }
 function addCinematicAtmosphere(scene, mobileQuality) {
-  const shaftMaterial=new THREE.MeshBasicMaterial({color:"#ffe5b5",transparent:true,opacity:mobileQuality ? .018 : .026,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
-  const shaftCount=mobileQuality?1:3;
-  for(let i=0;i<shaftCount;i++){
-    const shaft=new THREE.Mesh(new THREE.ConeGeometry(mobileQuality?8:11,64,12,1,true),shaftMaterial);
-    shaft.position.set(-24+i*22,34,-28-i*9);shaft.rotation.set(.12+i*.035,0,-.24+i*.16);shaft.renderOrder=2;scene.add(shaft);
-  }
   const month=new Date().getMonth()+1,season=month>=3&&month<=5?"spring":month>=9&&month<=11?"autumn":null;
   if(!season)return;
   const count=mobileQuality?55:150,positions=new Float32Array(count*3),velocities=[];
@@ -49,7 +44,7 @@ export default function RealCityView({ location, onStatus }) {
   useEffect(() => {
     const worldLocation = { lat, lon, label };
     const el=host.current; if(!el)return;
-    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null,realism=null,groundHeightAt=null;
+    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null,realism=null,groundHeightAt=null,updateLighting=null;
     const abort=new AbortController();
     const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
     try {
@@ -59,7 +54,8 @@ export default function RealCityView({ location, onStatus }) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileQuality ? 1 : 1.75)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
       renderer.shadowMap.enabled=!mobileQuality; renderer.shadowMap.type=mobileQuality ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-      renderer.domElement.style.filter="saturate(1.08) contrast(1.035)"; el.appendChild(renderer.domElement);
+      renderer.domElement.style.filter="none"; el.appendChild(renderer.domElement);
+      updateLighting=createLighting(scene,renderer,worldLocation);
       const sky = new Sky();
       sky.name = "real-atmosphere-sky"; sky.scale.setScalar(4200);
       sky.material.uniforms.turbidity.value = 3.2;
@@ -133,6 +129,7 @@ export default function RealCityView({ location, onStatus }) {
           camera.lookAt(target);
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}
         realWorld?.update(dt,camera);
+        updateLighting?.(t);
         if(realism && avatar) realism.render(avatar.position); else renderer.render(scene,camera);
       };
       raf=requestAnimationFrame(tick);
