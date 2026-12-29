@@ -443,8 +443,8 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0, mobileQuality = f
     const route = road.points;
     const segment = Math.min(route.length - 2, Math.floor(seeded(index + 19) * (route.length - 1)));
     vehicle.position.set(route[segment][0], groundHeightAt(route[segment][0], route[segment][1]) + (isBus ? 0 : .12), route[segment][1]);
-    life.add(vehicle);\n    if (isBus) upgradeBus(vehicle); else upgradeCar(vehicle, index);
-    if (!isBus) upgradeCar(vehicle, index);
+    life.add(vehicle);
+    if (isBus) upgradeBus(vehicle); else upgradeCar(vehicle, index);
     cars.push({ mesh: vehicle, route, segment, t: seeded(index + 43), speed: (isBus ? 3.1 : 4.2) + seeded(index + 67) * (isBus ? 1.2 : 2.4), direction: index % 2 ? 1 : -1 });
   });
   const skinMats = ["#bd9477","#d3ad8d","#8d654d"].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9}));
