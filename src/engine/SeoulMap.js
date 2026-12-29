@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { plantTrees } from "./Models";
+import { plantTrees, makeShelter } from "./Models";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
@@ -769,10 +769,13 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
   const signalBox=new THREE.BoxGeometry(.38,.82,.3),signalMat=new THREE.MeshStandardMaterial({color:"#343b3d",roughness:.7});
   add(signals,new THREE.CylinderGeometry(.045,.065,3.1,6),poleMat,(p,d)=>{d.position.set(p.x,p.y+1.55*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(signals,signalBox,signalMat,(p,d)=>{d.position.set(p.x,p.y+2.9*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  const glass=new THREE.MeshPhysicalMaterial({color:"#91aab0",roughness:.25,metalness:.12,transparent:true,opacity:.42,side:THREE.DoubleSide});
-  const roof=new THREE.MeshStandardMaterial({color:"#59666a",metalness:.3,roughness:.55});
-  add(shelters,new THREE.BoxGeometry(2.8,1.65,.09),glass,(p,d)=>{d.position.set(p.x,p.y+1.05*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  add(shelters,new THREE.BoxGeometry(3.05,.12,1.15),roof,(p,d)=>{d.position.set(p.x,p.y+1.95*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
+  shelters.forEach(p=>{
+    const model=makeShelter();
+    model.position.set(p.x,p.y,p.z);
+    model.rotation.y=p.angle;
+    model.scale.setScalar(p.scale);
+    parent.add(model);
+  });
   const stationGlass=new THREE.MeshPhysicalMaterial({color:"#829ba3",roughness:.22,metalness:.16,transparent:true,opacity:.58});
   const stationRoof=new THREE.MeshStandardMaterial({color:"#4c585d",metalness:.35,roughness:.55});
   const signMat=new THREE.MeshStandardMaterial({color:"#285b50",emissive:"#17382f",emissiveIntensity:.25});
