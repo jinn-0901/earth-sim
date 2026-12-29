@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { loadSeoulMap } from "./SeoulMap";
+import { plantTrees, makeCar, makeCityBus } from "./Models";
 
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
@@ -395,105 +396,6 @@ function currentSeason() {
   if (month >= 9 && month <= 11) return "autumn";
   return "winter";
 }
-function addSeasonalTrees(parent, records, maxTrees = 600) {
-  const season = currentSeason();
-  const branchGeo = new THREE.CylinderGeometry(.035, .085, 1, 5);
-  const trunkGeo = new THREE.CylinderGeometry(.13, .22, 1, 7);
-  const leafGeo = new THREE.IcosahedronGeometry(.72, 1);
-  const flowerGeo = new THREE.SphereGeometry(.105, 7, 6);
-  const bark = new THREE.MeshStandardMaterial({ color: "#594333", roughness: 1 });
-  const leafColors = season === "spring" ? ["#b7c98a", "#d7a6ad", "#f0c9ca"] :
-    season === "autumn" ? ["#b65f32", "#c58a3e", "#8e4937"] :
-    season === "winter" ? ["#294536"] : ["#315c3d", "#47764a", "#66844c"];
-  const leafMaterials = leafColors.map(color => new THREE.MeshStandardMaterial({ color, roughness: .94 }));
-  const flowerMaterial = new THREE.MeshStandardMaterial({
-    color: season === "spring" ? "#f2dce0" : "#d8a94f",
-    roughness: .72, emissive: season === "spring" ? "#4c202a" : "#30200a",
-    emissiveIntensity: .08
-  });
-  const branches = new THREE.InstancedMesh(branchGeo, bark, maxTrees * 72);
-  const trunks = new THREE.InstancedMesh(trunkGeo, bark, maxTrees);
-  const foliage = leafMaterials.map(m => new THREE.InstancedMesh(leafGeo, m, maxTrees * 14));
-  const blossoms = new THREE.InstancedMesh(flowerGeo, flowerMaterial, maxTrees * 22);
-  const dummy = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0);
-  let branchCount = 0, trunkCount = 0, flowerCount = 0;
-  const leafCounts = leafMaterials.map(() => 0);
-  const addSegment = (a, b, radius) => {
-    if (branchCount >= branches.count) return;
-    const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);
-    const direction = to.clone().sub(from), length = direction.length();
-    if (length < .025) return;
-    dummy.position.copy(from).add(to).multiplyScalar(.5);
-    dummy.quaternion.setFromUnitVectors(up, direction.normalize());
-    dummy.scale.set(radius, length, radius); dummy.updateMatrix();
-    branches.setMatrixAt(branchCount++, dummy.matrix);
-  };
-  records.slice(0, maxTrees).forEach((tree, index) => {
-    const { x, z, y = 0, scale = 1 } = tree;
-    const rand = n => seeded(index * 977 + n * 31 + 9);
-    const height = (4.3 + rand(1) * 1.5) * scale;
-    dummy.position.set(x, y + height / 2, z);
-    dummy.scale.set(scale * .72, height, scale * .72);
-    dummy.rotation.y = rand(2) * Math.PI; dummy.updateMatrix();
-    trunks.setMatrixAt(trunkCount++, dummy.matrix);
-    for (let k = 0; k < 7; k++) {
-      const angle = k * Math.PI * 2 / 7 + rand(3) * .38;
-      const baseY = height * (.36 + rand(k + 4) * .34);
-      const spread = (1.25 + rand(k + 8) * .9) * scale;
-      const tip = [x + Math.cos(angle) * spread, y + height * (.82 + rand(k + 12) * .2), z + Math.sin(angle) * spread];
-      const mid = [x + Math.cos(angle) * spread * .48, y + baseY + (tip[1] - y - baseY) * .58, z + Math.sin(angle) * spread * .48];
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(x, y + baseY, z),
-        new THREE.Vector3(x + Math.cos(angle) * spread * .22, y + baseY + .45 * scale, z + Math.sin(angle) * spread * .22),
-        new THREE.Vector3(...mid), new THREE.Vector3(...tip)
-      ], false, "centripetal");
-      const points = curve.getPoints(4);
-      for (let j = 0; j < points.length - 1; j++) addSegment(points[j].toArray(), points[j + 1].toArray(), (.085 - j * .012) * scale);
-      // Short curved twigs give the crown a branching silhouette instead of a single blob.
-      for (let t = 0; t < 2; t++) {
-        const sideAngle = angle + (t ? 1 : -1) * (.55 + rand(k * 5 + t) * .45);
-        const twigEnd = [tip[0] + Math.cos(sideAngle) * .62 * scale, tip[1] + (.18 + rand(k + t + 19) * .35) * scale, tip[2] + Math.sin(sideAngle) * .62 * scale];
-        const twigCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(...mid), new THREE.Vector3(...tip), new THREE.Vector3(...twigEnd)
-        ], false, "centripetal");
-        const twigPoints = twigCurve.getPoints(3);
-        for (let j = 0; j < twigPoints.length - 1; j++) addSegment(twigPoints[j].toArray(), twigPoints[j + 1].toArray(), (.042 - j * .009) * scale);
-      }
-      if (leafMaterials.length && (season !== "winter" || index % 4 === 0)) {
-        const leafN = season === "spring" ? 3 : season === "autumn" ? 3 : 2;
-        for (let n = 0; n < leafN; n++) {
-          const matIndex = Math.floor(rand(k * 11 + n + 27) * foliage.length);
-          const mesh = foliage[matIndex], slot = leafCounts[matIndex]++;
-          if (slot >= mesh.count) continue;
-          dummy.position.set(
-            tip[0] + (rand(k * 13 + n + 33) - .5) * .72 * scale,
-            tip[1] + (rand(k * 17 + n + 41) - .35) * .62 * scale,
-            tip[2] + (rand(k * 19 + n + 47) - .5) * .72 * scale
-          );
-          const size = (.62 + rand(k * 23 + n + 51) * .35) * scale;
-          dummy.scale.set(size * 1.05, size * .82, size); dummy.rotation.set(rand(k+n+55), rand(k+n+56)*6, rand(k+n+57)); dummy.updateMatrix();
-          mesh.setMatrixAt(slot, dummy.matrix);
-        }
-      }
-      if (season === "spring") {
-        for (let n = 0; n < 3; n++) {
-          if (flowerCount >= blossoms.count) break;
-          dummy.position.set(
-            tip[0] + (rand(k * 29 + n + 61) - .5) * .72 * scale,
-            tip[1] + (rand(k * 31 + n + 67) - .35) * .55 * scale,
-            tip[2] + (rand(k * 37 + n + 71) - .5) * .72 * scale
-          );
-          const size = (.72 + rand(k+n+73) * .45) * scale;
-          dummy.scale.setScalar(size); dummy.updateMatrix(); blossoms.setMatrixAt(flowerCount++, dummy.matrix);
-        }
-      }
-    }
-  });
-  branches.count = branchCount; branches.instanceMatrix.needsUpdate = true; branches.castShadow = true; parent.add(branches);
-  trunks.count = trunkCount; trunks.instanceMatrix.needsUpdate = true; trunks.castShadow = true; parent.add(trunks);
-  foliage.forEach((mesh, i) => { mesh.count = leafCounts[i]; mesh.instanceMatrix.needsUpdate = true; mesh.castShadow = true; parent.add(mesh); });
-  blossoms.count = flowerCount; blossoms.instanceMatrix.needsUpdate = true; parent.add(blossoms);
-}
 function addTrees(scene, roads, parks, buildings, mobileQuality = false) {
   const treeGroup = new THREE.Group(); scene.add(treeGroup);
   const records = [];
@@ -509,78 +411,10 @@ function addTrees(scene, roads, parks, buildings, mobileQuality = false) {
       if (!blocked([x, z])) records.push({ x, z, scale: .82 + seeded(r * 100 + i) * .38, seed: r * 100 + i });
     });
   });
-  addSeasonalTrees(treeGroup, records, mobileQuality ? 100 : 420);
+  plantTrees(treeGroup, records.slice(0, mobileQuality ? 100 : 420));
   addPaperLanterns(treeGroup, records.filter((_,i)=>i%5===0), mobileQuality);
 }
 
-function makeCar(color, variant = 0) {
-  const car = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: .3, metalness: .32, clearcoat: .85, clearcoatRoughness: .22 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: "#172832", roughness: .12, metalness: .18, clearcoat: 1 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: "#252b2d", roughness: .48, metalness: .62 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: "#141719", roughness: .96 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: "#aab0b1", roughness: .28, metalness: .85 });
-  const lampMat = new THREE.MeshStandardMaterial({ color: "#fff4d9", emissive: "#fff0c5", emissiveIntensity: 1.25 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: "#a72f2b", emissive: "#b51d18", emissiveIntensity: .55 });
-  const add = (geo, mat, x, y, z, rx=0, ry=0, rz=0) => {
-    const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.rotation.set(rx,ry,rz); m.castShadow = true; car.add(m); return m;
-  };
-  add(new THREE.BoxGeometry(2.02,.48,4.65),bodyMat,0,.72,0);
-  add(new THREE.BoxGeometry(1.94,.22,1.22),bodyMat,0,.98,1.56);
-  add(new THREE.BoxGeometry(1.94,.2,1.05),bodyMat,0,.98,-1.72);
-  add(new THREE.BoxGeometry(1.68,.78,2.18),glassMat,0,1.35,-.12);
-  add(new THREE.BoxGeometry(1.74,.09,2.05),bodyMat,0,1.77,-.12);
-  add(new THREE.BoxGeometry(1.7,.1,2.28),trimMat,0,1.06,-.12);
-  add(new THREE.BoxGeometry(1.74,.07,.08),trimMat,0,1.42,1.0);
-  add(new THREE.BoxGeometry(1.74,.07,.08),trimMat,0,1.42,-1.22);
-  add(new THREE.BoxGeometry(1.18,.24,.075),trimMat,0,.69,2.34);
-  add(new THREE.BoxGeometry(1.52,.055,.045),lampMat,0,.99,2.345);
-  add(new THREE.BoxGeometry(1.68,.055,.045),tailMat,0,.98,-2.345);
-  add(new THREE.BoxGeometry(.48,.14,.035),new THREE.MeshStandardMaterial({color:"#e7e7e0",roughness:.6}),0,.56,2.39);
-  [-1,1].forEach(side=>{
-    add(new THREE.BoxGeometry(.18,.12,.22),bodyMat,side*.91,1.27,.72);
-    [-1.36,1.36].forEach(z=>{
-      add(new THREE.CylinderGeometry(.37,.37,.19,16),tireMat,side*.99,.39,z,0,0,Math.PI/2);
-      add(new THREE.CylinderGeometry(.19,.19,.198,12),wheelMat,side*1.0,.39,z,0,0,Math.PI/2);
-    });
-  });
-  add(new THREE.BoxGeometry(1.8,.09,.08),trimMat,0,.46,2.3);
-  add(new THREE.BoxGeometry(1.82,.09,.08),trimMat,0,.46,-2.3);
-  car.userData.vehicleType = variant ? "Korean SUV" : "Korean sedan";
-  return car;
-}
-function makeCityBus(color = "#174c82") {
-  const bus = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: .34, metalness: .16, clearcoat: .55 });
-  const dark = new THREE.MeshStandardMaterial({ color: "#20282c", roughness: .5, metalness: .35 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: "#243a46", roughness: .14, metalness: .18, clearcoat: 1 });
-  const tire = new THREE.MeshStandardMaterial({ color: "#15191b", roughness: .95 });
-  const alloy = new THREE.MeshStandardMaterial({ color: "#aeb5b6", metalness: .82, roughness: .3 });
-  const led = new THREE.MeshStandardMaterial({ color: "#fff1c9", emissive: "#ffe7ae", emissiveIntensity: 1.1 });
-  const red = new THREE.MeshStandardMaterial({ color: "#a72d28", emissive: "#a51b18", emissiveIntensity: .5 });
-  const add = (geo,mat,x,y,z,rx=0,ry=0,rz=0) => { const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;bus.add(m);return m; };
-  add(new THREE.BoxGeometry(2.48,2.72,9.6),bodyMat,0,1.82,0);
-  add(new THREE.BoxGeometry(2.34,1.02,.075),glass,0,2.48,4.84);
-  add(new THREE.BoxGeometry(2.36,.72,.08),glass,0,2.53,-4.84);
-  add(new THREE.BoxGeometry(2.3,.12,9.3),dark,0,.52,0);
-  add(new THREE.BoxGeometry(2.18,.24,9.4),bodyMat,0,3.22,0);
-  for (const side of [-1,1]) {
-    for (let i=0;i<7;i++) add(new THREE.BoxGeometry(.055,.92,.96),glass,side*1.247,2.48,3.55-i*1.08);
-    add(new THREE.BoxGeometry(.07,1.78,.86),dark,side*1.255,1.55,-2.85);
-    for (const axle of [-3.25,3.15]) {
-      add(new THREE.CylinderGeometry(.49,.49,.2,16),tire,side*1.22,.52,axle,0,0,Math.PI/2);
-      add(new THREE.CylinderGeometry(.25,.25,.205,12),alloy,side*1.23,.52,axle,0,0,Math.PI/2);
-    }
-  }
-  add(new THREE.BoxGeometry(1.3,.26,.045),dark,0,3.05,4.91);
-  add(new THREE.BoxGeometry(1.48,.08,.06),led,0,1.15,4.91);
-  add(new THREE.BoxGeometry(1.5,.08,.06),red,0,1.12,-4.91);
-  add(new THREE.BoxGeometry(1.9,.08,.1),dark,0,.72,4.9);
-  add(new THREE.BoxGeometry(1.7,.08,.1),dark,0,.72,-4.9);
-  add(new THREE.BoxGeometry(1.65,.16,1.3),dark,0,3.38,-.4);
-  bus.userData.vehicleType = "Korean low-floor city bus";
-  return bus;
-}
 function addStreetLife(scene, roads, groundHeightAt = () => 0, mobileQuality = false) {
   const life = new THREE.Group(); scene.add(life);
   const cars = [], people = [];
