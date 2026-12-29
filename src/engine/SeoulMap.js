@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { plantTrees, makeShelter, makeCar } from "./Models";
-import { upgradeCar } from "./Vehicles";
+import { upgradeCar } from "./Vehicles";\nimport { onLandmark } from "./Landmarks";
 
 const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
 const LAYER_COLORS = [
@@ -217,28 +217,33 @@ function groundMaterial(id) {
 const emissiveTextureCache = new Map();
 function drawFacade(type, variant, light) {
   const c = document.createElement("canvas"); c.width = c.height = 512;
-  const g = c.getContext("2d"), office = type === 1;
-  const walls = type === 2 ? ["#b9836a", "#c79a7e"] : office ? ["#d7dde1", "#c3ccd3"] : ["#e4ded2", "#d5d3cc"];
-  g.fillStyle = light ? "#000" : walls[variant % 2]; g.fillRect(0, 0, 512, 512);
-  const rows = 5, cols = 4, h = 512 / rows, w = 512 / cols;
-  for (let y = 0; y < rows; y++) {
+  const g = c.getContext("2d");
+  const style = type === 1 ? 2 : type === 2 ? 1 : type === 0 ? 0 : variant % 2 ? 1 : 3;
+  const wall = [["#eeeae2", "#e3ddd0"], ["#a8634c", "#bd8466"], ["#aebfca", "#8fa3b1"], ["#d8d0bf", "#c4bfb5"]][style][variant % 2];
+  const rect = (color, x, y, w, h) => { if (!light) { g.fillStyle = color; g.fillRect(x, y, w, h); } };
+  g.fillStyle = light ? "#000" : wall; g.fillRect(0, 0, 512, 512);
+  if (style === 1) for (let y = 0; y < 512; y += 16)
+    for (let x = (y / 16) % 2 * -20; x < 512; x += 40) rect((x + y) % 3 ? "#00000014" : "#ffffff14", x + 1, y + 1, 38, 14);
+  const cols = [3, 4, 6, 3][style], w = 512 / cols, h = 512 / 5;
+  for (let y = 0; y < 5; y++) {
     for (let x = 0; x < cols; x++) {
-      const X = x * w + (office ? 3 : 22), Y = y * h + (office ? 14 : 24);
-      const ww = w - (office ? 6 : 44), wh = h - (office ? 22 : 48);
-      const lit = Math.abs(Math.sin((x * 17 + y * 41 + variant * 7) * 12.9)) < .25;
-      if (light) { if (lit) { g.fillStyle = "#e8b878"; g.fillRect(X, Y, ww, wh); } continue; }
-      g.fillStyle = office ? "#7593a8" : "#566a7a"; g.fillRect(X, Y, ww, wh);
-      g.fillStyle = "#ffffff30"; g.fillRect(X, Y, ww, wh * .35);
-      g.fillStyle = "#f4f1ea"; g.fillRect(X + ww / 2 - 1, Y, 2, wh);
-      if (!office) g.fillRect(X - 5, Y + wh, ww + 10, 6);
+      const pad = [8, 30, 2, 40][style], X = x * w + pad, Y = y * h + [14, 22, 4, 20][style];
+      const ww = w - pad * 2, wh = [62, 62, 86, 68][style];
+      const lit = Math.abs(Math.sin((x * 17 + y * 41 + variant * 7) * 12.9)) < .22;
+      if (light) { if (lit) { g.fillStyle = "#d9ad74"; g.fillRect(X + 3, Y + 3, ww - 6, wh - 6); } continue; }
+      if (style === 1 || style === 3) rect("#f2eee4", X - 6, Y - 8, ww + 12, wh + 14);
+      const sky = g.createLinearGradient(X, Y, X + ww, Y + wh);
+      sky.addColorStop(0, "#b9d3e3"); sky.addColorStop(.45, "#6f8a9e"); sky.addColorStop(1, "#43586a");
+      g.fillStyle = sky; g.fillRect(X, Y, ww, wh); rect("#e9ecee", X + ww / 2 - 2, Y, 4, wh);
+      if (style === 0) { rect("#00000030", x * w, y * h + 92, w, 10); rect("#f8f8f6", x * w + 4, y * h + 54, w - 8, 5); for (let i = 8; i < w - 6; i += 12) rect("#f8f8f6aa", x * w + i, y * h + 58, 3, 34); }
+      if (style === 1 || style === 3) rect("#00000040", X - 6, Y + wh + 6, ww + 12, 7);
     }
-    if (!light) { g.fillStyle = "#00000022"; g.fillRect(0, y * h, 512, 4); }
+    if (style === 2) rect("#dfe6ea", 0, y * h + 92, 512, 10);
+    if (style === 3) rect("#00000020", 0, y * h, 512, 5);
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  return t;
-}
-function cached(map, type, variant, light) {
+  if (style === 0) [0, 508].forEach(x => rect("#8f9aa3", x, 0, 4, 512));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}\nfunction cached(map, type, variant, light) {
   const key = type + ":" + variant;
   if (!map.has(key)) map.set(key, drawFacade(type, variant, light));
   return map.get(key);
@@ -401,7 +406,7 @@ function roundPolygonCorners(points, radius = 1.15, segments = 4) {
   }
   return rounded;
 }
-function createBuilding(tile, building, originEast, originNorth, groundOffset, parent, footprints, detailed = false, mobileQuality = false) {
+function createBuilding(tile, building, originEast, originNorth, groundOffset, parent, footprints, detailed = false, mobileQuality = false, location) {
   const ring = building.rings[0];
   if (!ring || ring.length < 3 || ring.length > 1000) return;
   const footprintPoints = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
@@ -736,7 +741,7 @@ export async function loadSeoulMap(scene, location, signal, status, options = {}
     const closeEnough = cx * cx + cz * cz < 165 * 165;
     const detailed = closeEnough && detailedBuildingCount < (mobileQuality ? 12 : 140) && item.building.height >= 5.5;
     if (detailed) detailedBuildingCount++;
-    createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints, detailed, mobileQuality);
+    createBuilding(item.tile, item.building, east, north, groundOffset, architecture, footprints, detailed, mobileQuality, location);
   }
   const allProps=chunks.flatMap(tile=>tile.props.map(prop=>{const [x,z]=worldPoint(tile,prop.x,prop.z,east,north);return {tile,prop,distance:x*x+z*z};})).sort((a,b)=>a.distance-b.distance).slice(0,mobileQuality ? 650 : 2200);
   const propsByTile=new Map();
