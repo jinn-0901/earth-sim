@@ -839,10 +839,13 @@ export async function loadSeoulMap(scene, location, signal, status, options = {}
   const centerX = Math.floor(east / 500), centerZ = Math.floor(north / 500);
   status?.("서울 3D 지형·건물 데이터 불러오는 중");
   const coords=[];
-  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)coords.push({ix:centerX+dx,iz:centerZ+dz,d:(centerX+dx+.5)**2+(centerZ+dz+.5)**2});
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+    const ix=centerX+dx, iz=centerZ+dz;
+    coords.push({ix,iz,d:(ix*500+250-east)**2+(iz*500+250-north)**2});
+  }
   coords.sort((a,b)=>a.d-b.d);
   const chunks=[];
-  for(const c of coords.slice(0,mobileQuality ? 1 : 4)){if(signal.aborted)return null;try{const tile=await fetchChunk(c.ix,c.iz,signal);if(tile)chunks.push(tile);}catch(error){if(error.name==="AbortError")throw error;}}
+  for(const c of coords.slice(0,4)){if(signal.aborted)return null;try{const tile=await fetchChunk(c.ix,c.iz,signal);if(tile)chunks.push(tile);}catch(error){if(error.name==="AbortError")throw error;}}
   if(signal.aborted)return null;
   if (!chunks.length) return null;
 
@@ -902,7 +905,7 @@ export async function loadSeoulMap(scene, location, signal, status, options = {}
     if (daelimDistance > 65) daelimTarget = null;
   }
   let detailedBuildingCount = 0;
-  for (const item of allBuildings.slice(0, mobileQuality ? 120 : 800)) {
+  for (const item of allBuildings.slice(0, mobileQuality ? 260 : 800)) {
     if (item === daelimTarget) {
       createDaelimWarehouse(item.tile, item.building, east, north, groundOffset, architecture, footprints);
       continue;
