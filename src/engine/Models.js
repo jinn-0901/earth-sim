@@ -3,6 +3,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 const V = THREE.Vector3, UP = new V(0, 1, 0);
 let seed = 1;
+let latitude = 37;
+export const setLatitude = lat => { latitude = lat; };
 const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
 
 // 가지가 갈라질수록 가늘어지는 느티나무형 가로수
@@ -38,8 +40,10 @@ function treeGeometry(variant, leafCount) {
 export function plantTrees(parent, records) {
   if (!records.length) return;
   const mobile = window.matchMedia?.("(pointer: coarse)").matches;
-  const month = new Date().getMonth() + 1;
-  const season = month >= 3 && month <= 5 ? "spring" : month >= 6 && month <= 8 ? "summer"
+  let month = new Date().getMonth() + 1;
+  if (latitude < 0) month = (month + 5) % 12 + 1;
+  const season = Math.abs(latitude) < 23.5 ? "summer"
+    : month >= 3 && month <= 5 ? "spring" : month >= 6 && month <= 8 ? "summer"
     : month >= 9 && month <= 11 ? "autumn" : "winter";
   const count = { spring: 700, summer: 1300, autumn: 900, winter: 0 }[season] * (mobile ? .5 : 1);
   const colors = { spring: ["#9cc36b"], summer: ["#3f7a38"], autumn: ["#d99a2b", "#b8502a"], winter: [] }[season];
@@ -116,10 +120,10 @@ export function makeCar(color, variant = 0) {
     [-.62, .62].forEach(x => parts.push(
       [box(.46, .11, .08, x, .78, 2.4), M.head], [box(.5, .12, .08, x, .86, -2.36), M.tail],
       [box(.2, .13, .24, x * 1.66, 1.13, .85), paint]));
-    wheels(parts, .9, .36, [-1.45, 1.45]);
+    wheels(parts, .84, .36, [-1.45, 1.45]);
     cache.set(key, build(parts));
   }
-  return cache.get(key).clone();
+  const c = cache.get(key).clone(); c.scale.setScalar(.82); return c;
 }
 
 export function makeCityBus(color = "#1f5fa8") {
@@ -143,5 +147,23 @@ export function makeCityBus(color = "#1f5fa8") {
     wheels(parts, 1.18, .5, [-3.3, 3.4]);
     cache.set(key, build(parts));
   }
-  return cache.get(key).clone();
+  const c = cache.get(key).clone(); c.scale.setScalar(.85); return c;
+}
+export function makeShelter() {
+  const steel = phys("#3b4248", { metalness: .7, roughness: .35 });
+  const pane = phys("#bfe0ee", { transparent: true, opacity: .28, roughness: .05, depthWrite: false });
+  const wood = phys("#a9744a", { roughness: .7 });
+  const sign = phys("#1769c2", { emissive: "#1769c2", emissiveIntensity: .35 });
+  return build([
+    [box(3.6, .1, 1.5, 0, 2.55, 0), steel],
+    [box(.08, 2.5, .08, -1.7, 1.25, -.6), steel],
+    [box(.08, 2.5, .08, 1.7, 1.25, -.6), steel],
+    [box(3.3, 1.8, .03, 0, 1.35, -.62), pane],
+    [box(.03, 1.8, 1.0, -1.7, 1.35, -.1), pane],
+    [box(2.2, .08, .4, 0, .5, -.35), wood],
+    [box(.08, .46, .3, -.9, .25, -.35), steel],
+    [box(.08, .46, .3, .9, .25, -.35), steel],
+    [box(.07, 2.8, .07, 2.15, 1.4, .5), steel],
+    [box(.5, .6, .06, 2.15, 2.6, .5), sign]
+  ]);
 }
