@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { loadSeoulMap } from "./SeoulMap";
 import { plantTrees, makeCar, makeCityBus, makeShelter, setLatitude } from "./Models";
-import { upgradeCar, upgradeBus } from "./Vehicles";\nimport { onLandmark } from "./Landmarks";
+import { upgradeCar, upgradeBus } from "./Vehicles";
+import { onLandmark } from "./Landmarks";
 
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
@@ -694,6 +695,7 @@ function addPaperLanterns(parent, records, mobileQuality) {
 }
 export async function buildCity(scene, location, signal, status) {
   setLatitude(location.lat);
+  setRegion(location);
   const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
