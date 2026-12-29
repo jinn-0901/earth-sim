@@ -411,6 +411,8 @@ function createBuilding(tile, building, originEast, originNorth, groundOffset, p
   const ring = building.rings[0];
   if (!ring || ring.length < 3 || ring.length > 1000) return;
   const footprintPoints = ring.map(([x, z]) => worldPoint(tile, x, z, originEast, originNorth));
+  const center = footprintPoints.reduce((sum, p) => [sum[0] + p[0] / footprintPoints.length, sum[1] + p[1] / footprintPoints.length], [0, 0]);
+  if (onLandmark(center[0], center[1], location)) return;
   footprints.push(footprintPoints);
   const footprintArea = Math.abs(footprintPoints.reduce((sum,p,i)=>{
     const q=footprintPoints[(i+1)%footprintPoints.length];return sum+p[0]*q[1]-q[0]*p[1];
