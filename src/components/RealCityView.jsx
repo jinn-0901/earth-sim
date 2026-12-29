@@ -10,19 +10,35 @@ import { createNight } from "../engine/Night";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function makeAvatar(scene) {
   const root = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: "#e0bd9d", roughness: .82 });
-  const shirt = new THREE.MeshStandardMaterial({ color: "#718b91", roughness: .92 });
-  const pants = new THREE.MeshStandardMaterial({ color: "#59666b", roughness: .95 });
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; root.add(m); return m; };
-  add(new THREE.CapsuleGeometry(.28,.7,5,8), shirt, 0,1.08,0);
-  add(new THREE.SphereGeometry(.22,12,10), skin, 0,1.72,0);
-  add(new THREE.CylinderGeometry(.23,.25,.13,10), pants,0,.62,0);
-  const legs=[add(new THREE.CapsuleGeometry(.105,.56,4,7),pants,-.12,.35,0),add(new THREE.CapsuleGeometry(.105,.56,4,7),pants,.12,.35,0)];
-  const arms=[add(new THREE.CapsuleGeometry(.085,.48,4,7),shirt,-.34,1.1,0),add(new THREE.CapsuleGeometry(.085,.48,4,7),shirt,.34,1.1,0)];
-  legs.forEach((m,i)=>m.position.x=i? .13:-.13);
-  arms.forEach((m,i)=>m.rotation.z=i?-.15:.15);
-  const fill = new THREE.PointLight(0xc9d9e2, 0.9, 11, 2); fill.position.set(0, 2.1, 1.1); root.add(fill);
-  scene.add(root); root.userData={legs,arms}; return root;
+  const mat = color => new THREE.MeshStandardMaterial({ color, roughness: .85 });
+  const skin = mat("#d9a982"), coat = mat("#5b4b3a"), pants = mat("#2f3947");
+  const hair = mat("#1d1612"), shoe = mat("#e8e6e0");
+  const add = (parent, geo, m, x, y, z) => {
+    const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z);
+    mesh.castShadow = true; parent.add(mesh); return mesh;
+  };
+  const pivot = (x, y) => { const g = new THREE.Group(); g.position.set(x, y, 0); root.add(g); return g; };
+
+  add(root, new THREE.CylinderGeometry(.25, .21, .66, 14), coat, 0, 1.17, 0).scale.z = .65;
+  add(root, new THREE.SphereGeometry(.25, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), coat, 0, 1.5, 0).scale.set(1, .4, .65);
+  add(root, new THREE.CylinderGeometry(.065, .07, .1, 10), skin, 0, 1.62, 0);
+  add(root, new THREE.SphereGeometry(.15, 18, 14), skin, 0, 1.78, 0).scale.y = 1.15;
+  add(root, new THREE.SphereGeometry(.162, 18, 10, 0, Math.PI * 2, 0, Math.PI * .52), hair, 0, 1.81, 0).scale.y = 1.1;
+
+  const legs = [-.11, .11].map(x => {
+    const g = pivot(x, .86);
+    add(g, new THREE.CylinderGeometry(.095, .07, .78, 10), pants, 0, -.39, 0);
+    add(g, new THREE.BoxGeometry(.14, .09, .27), shoe, 0, -.81, .04);
+    return g;
+  });
+  const arms = [-.31, .31].map(x => {
+    const g = pivot(x, 1.45);
+    add(g, new THREE.CylinderGeometry(.075, .055, .58, 10), coat, 0, -.29, 0);
+    add(g, new THREE.SphereGeometry(.055, 10, 8), skin, 0, -.62, 0);
+    g.rotation.z = x < 0 ? -.08 : .08;
+    return g;
+  });
+  scene.add(root); root.userData = { legs, arms }; return root;
 }
 function addCinematicAtmosphere(scene, mobileQuality) {
   const month=new Date().getMonth()+1,season=month>=3&&month<=5?"spring":month>=9&&month<=11?"autumn":null;
