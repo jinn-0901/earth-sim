@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { plantTrees, makeShelter } from "./Models";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { plantTrees, makeShelter, makeCar } from "./Models";
+import { upgradeCar } from "./Vehicles";
 
 const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
 const LAYER_COLORS = [
@@ -215,174 +215,36 @@ function groundMaterial(id) {
 }
 
 const emissiveTextureCache = new Map();
-function facadeEmissiveTexture(type, variant) {
-  const key = type + ":" + variant;
-  if (emissiveTextureCache.has(key)) return emissiveTextureCache.get(key);
-  const canvas = document.createElement("canvas"); canvas.width = 512; canvas.height = 512;
-  const g = canvas.getContext("2d");
-  g.fillStyle = "#000000"; g.fillRect(0, 0, 512, 512);
-  const family = type === 1 ? "office" : type === 2 ? "brick" : type === 3 ? "lowrise" : type === 0 ? "apartment" : "shop";
-  const cols = family === "office" || family === "brick" ? 5 : family === "lowrise" ? 4 : 5;
-  const rows = family === "office" ? 6 : family === "lowrise" ? 4 : 5;
-  const cellW = 512 / cols, cellH = 512 / rows;
-  const seed = n => { const x = Math.sin(n * 127.1 + variant * 311.7) * 43758.5453; return x - Math.floor(x); };
-  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
-    if (seed(row * 41 + col * 17 + variant * 7) > (family === "office" ? .22 : .14)) continue;
-    const x = col * cellW + cellW * .17, y = row * cellH + cellH * .15;
-    const w = cellW * .66, h = cellH * (family === "office" ? .76 : .62);
-    g.fillStyle = seed(row * 23 + col * 53) > .18 ? "#d9a96e" : "#c98e55";
-    g.fillRect(x, y, w, h);
-    g.fillStyle = "#f3c98a22"; g.fillRect(x + 2, y + 2, Math.max(1, w * .12), h - 4);
+function drawFacade(type, variant, light) {
+  const c = document.createElement("canvas"); c.width = c.height = 512;
+  const g = c.getContext("2d"), office = type === 1;
+  const walls = type === 2 ? ["#b9836a", "#c79a7e"] : office ? ["#d7dde1", "#c3ccd3"] : ["#e4ded2", "#d5d3cc"];
+  g.fillStyle = light ? "#000" : walls[variant % 2]; g.fillRect(0, 0, 512, 512);
+  const rows = 5, cols = 4, h = 512 / rows, w = 512 / cols;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const X = x * w + (office ? 3 : 22), Y = y * h + (office ? 14 : 24);
+      const ww = w - (office ? 6 : 44), wh = h - (office ? 22 : 48);
+      const lit = Math.abs(Math.sin((x * 17 + y * 41 + variant * 7) * 12.9)) < .25;
+      if (light) { if (lit) { g.fillStyle = "#e8b878"; g.fillRect(X, Y, ww, wh); } continue; }
+      g.fillStyle = office ? "#7593a8" : "#566a7a"; g.fillRect(X, Y, ww, wh);
+      g.fillStyle = "#ffffff30"; g.fillRect(X, Y, ww, wh * .35);
+      g.fillStyle = "#f4f1ea"; g.fillRect(X + ww / 2 - 1, Y, 2, wh);
+      if (!office) g.fillRect(X - 5, Y + wh, ww + 10, 6);
+    }
+    if (!light) { g.fillStyle = "#00000022"; g.fillRect(0, y * h, 512, 4); }
   }
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 4;
-  emissiveTextureCache.set(key, texture); return texture;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
 }
-
-function facadeTexture(type, variant) {
+function cached(map, type, variant, light) {
   const key = type + ":" + variant;
-  if (textureCache.has(key)) return textureCache.get(key);
-  const canvas = document.createElement("canvas");
-  canvas.width = 512; canvas.height = 512;
-  const g = canvas.getContext("2d");
-  const seed = n => {
-    const x = Math.sin(n * 127.1 + variant * 311.7) * 43758.5453;
-    return x - Math.floor(x);
-  };
-  const palettes = {
-    apartment: ["#aaa9a2", "#b8b5ad", "#999f9f", "#c0b9ad"],
-    office: ["#40515b", "#4c606b", "#53636a", "#394b56"],
-    brick: ["#914d3d", "#a45a45", "#7d4237", "#99513e"],
-    lowrise: ["#c2bdb1", "#aaa99f", "#d0c8b9", "#b4b6b2"],
-    shop: ["#b8b1a3", "#c8bda9", "#a7a49a", "#b7a994"]
-  };
-  const family = type === 1 ? "office" : type === 2 ? "brick" : type === 3 ? "lowrise" : type === 0 ? "apartment" : "shop";
-  const palette = palettes[family];
-  const base = palette[variant % palette.length];
-  g.fillStyle = base;
-  g.fillRect(0, 0, 512, 512);
-
-  // Subtle material grain and broad lighting variation keep repeated facades from looking flat.
-  const shade = g.createLinearGradient(0, 0, 512, 512);
-  shade.addColorStop(0, "#ffffff18");
-  shade.addColorStop(.48, "#ffffff00");
-  shade.addColorStop(1, "#00000020");
-  g.fillStyle = shade;
-  g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 180; i++) {
-    const x = seed(i + 11) * 512, y = seed(i + 97) * 512;
-    g.fillStyle = seed(i + 211) > .5 ? "#ffffff08" : "#00000008";
-    g.fillRect(x, y, 1 + seed(i + 311) * 3, 1 + seed(i + 411) * 3);
-  }
-
-  if (family === "brick") {
-    for (let y = 0; y < 512; y += 22) {
-      const shift = Math.floor(y / 22) % 2 ? 28 : 0;
-      for (let x = -28 + shift; x < 512; x += 56) {
-        g.strokeStyle = "#e0aa8f55";
-        g.lineWidth = 1.5;
-        g.strokeRect(x, y, 56, 22);
-      }
-    }
-  } else {
-    // Floor slabs and narrow vertical joints.
-    const floorHeight = family === "lowrise" ? 104 : family === "office" ? 86 : 102;
-    for (let y = 0; y <= 512; y += floorHeight) {
-      g.fillStyle = family === "office" ? "#202e36" : "#77766f55";
-      g.fillRect(0, y, 512, family === "office" ? 5 : 4);
-      g.fillStyle = "#ffffff20";
-      g.fillRect(0, y + 4, 512, 2);
-    }
-  }
-
-  const cols = family === "office" ? 5 : family === "brick" ? 5 : family === "lowrise" ? 4 : 5;
-  const rows = family === "office" ? 6 : family === "lowrise" ? 4 : 5;
-  const cellW = 512 / cols, cellH = 512 / rows;
-
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const jitter = (seed(row * 19 + col * 7) - .5) * 5;
-      const x = col * cellW + cellW * .17;
-      const y = row * cellH + cellH * .15 + jitter;
-      const w = cellW * .66;
-      const h = cellH * (family === "office" ? .76 : .62);
-
-      if (family === "office") {
-        // Curtain-wall glazing with dark mullions and reflected sky.
-        g.fillStyle = "#202d35";
-        g.fillRect(x - 4, y - 4, w + 8, h + 8);
-        const glass = g.createLinearGradient(x, y, x + w, y + h);
-        glass.addColorStop(0, "#9eb4bb");
-        glass.addColorStop(.32, "#536d79");
-        glass.addColorStop(.7, "#344d5b");
-        glass.addColorStop(1, "#a5b6b8");
-        g.fillStyle = glass;
-        g.fillRect(x, y, w, h);
-        g.fillStyle = "#dce5e555";
-        g.fillRect(x + 4, y + 4, w * .13, h - 8);
-        g.fillStyle = "#263b46";
-        g.fillRect(x + w * .48, y, 3, h);
-        g.fillRect(x, y + h * .52, w, 3);
-        g.fillStyle = "#d5e0e055";
-        g.fillRect(x + 5, y + h - 7, w - 10, 2);
-      } else {
-        const frame = family === "brick" ? "#4b3932" : family === "lowrise" ? "#e5e0d5" : "#555e60";
-        const glassBase = ["#263d4a", "#405866", "#657b83", "#314956"][Math.floor(seed(row * 31 + col * 13) * 4)];
-        const frameWidth = family === "brick" ? 5 : 4;
-        g.fillStyle = frame;
-        g.fillRect(x - frameWidth, y - frameWidth, w + frameWidth * 2, h + frameWidth * 2);
-        g.fillStyle = glassBase;
-        g.fillRect(x, y, w, h);
-        const reflection = g.createLinearGradient(x, y, x + w, y + h);
-        reflection.addColorStop(0, "#d9e7e855");
-        reflection.addColorStop(.35, "#ffffff08");
-        reflection.addColorStop(1, "#101d2855");
-        g.fillStyle = reflection;
-        g.fillRect(x + 2, y + 2, w - 4, h - 4);
-        g.fillStyle = family === "brick" ? "#c5a38e" : "#aeb8b6";
-        g.fillRect(x + w * .48, y, 3, h);
-        g.fillRect(x, y + h * .52, w, 3);
-
-        if (family === "apartment" || family === "lowrise") {
-          // Thin sill and balcony slab add depth cues without extra 3D draw calls.
-          g.fillStyle = "#e1ded5";
-          g.fillRect(x - 5, y + h + 3, w + 10, 5);
-          if (family === "apartment" && (row + col + variant) % 3 === 0) {
-            g.fillStyle = "#59676a";
-            g.fillRect(x - 5, y + h + 8, w + 10, 3);
-            g.fillStyle = "#c2c8c5";
-            g.fillRect(x - 4, y + h + 7, 2, 12);
-            g.fillRect(x + w + 2, y + h + 7, 2, 12);
-          }
-        }
-      }
-    }
-  }
-
-  // Type-specific details around the ground floor.
-  if (family === "shop") {
-    g.fillStyle = "#343d40";
-    g.fillRect(0, 420, 512, 92);
-    for (let x = 18; x < 512; x += 105) {
-      g.fillStyle = "#263e49";
-      g.fillRect(x, 430, 88, 65);
-      g.fillStyle = "#d5d0c4";
-      g.fillRect(x + 4, 434, 3, 57);
-    }
-    g.fillStyle = "#e6e0d2";
-    g.fillRect(0, 414, 512, 7);
-  } else if (family === "brick") {
-    g.fillStyle = "#5c3029";
-    g.fillRect(0, 480, 512, 32);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
-  textureCache.set(key, texture);
-  return texture;
+  if (!map.has(key)) map.set(key, drawFacade(type, variant, light));
+  return map.get(key);
 }
+function facadeEmissiveTexture(type, variant) { return cached(emissiveTextureCache, type, variant, true); }
+function facadeTexture(type, variant) { return cached(textureCache, type, variant, false); }
 
 function addRoofDetails(points, top, parent, type) {
   if (points.length < 3) return;
@@ -773,7 +635,7 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
     const model=makeShelter();
     model.position.set(p.x,p.y,p.z);
     model.rotation.y=p.angle;
-    model.scale.setScalar(p.scale);
+    model.userData.snap = "shelter";
     parent.add(model);
   });
   const stationGlass=new THREE.MeshPhysicalMaterial({color:"#829ba3",roughness:.22,metalness:.16,transparent:true,opacity:.58});
@@ -782,24 +644,11 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
   add(subways,new THREE.BoxGeometry(3.1,1.8,2.25),stationGlass,(p,d)=>{d.position.set(p.x,p.y+.92*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(subways,new THREE.BoxGeometry(3.35,.18,2.5),stationRoof,(p,d)=>{d.position.set(p.x,p.y+1.88*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(subways,new THREE.BoxGeometry(1.35,.34,.08),signMat,(p,d)=>{d.position.set(p.x,p.y+2.2*p.scale,p.z+1.1*p.scale);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  const carBodyGeo=new RoundedBoxGeometry(1.82,.48,3.55,3,.16);
-  const carCabinGeo=new RoundedBoxGeometry(1.46,.68,1.82,3,.2).translate(0,.5,-.08);
-  const carLightGeo=new THREE.BoxGeometry(1.65,.055,.04).translate(0,.18,1.8);
-  const carWheelGeo=new THREE.CylinderGeometry(.29,.29,.16,16).rotateZ(Math.PI/2);
-  const parkingVehicle=new THREE.Group();
-  parkingVehicle.add(new THREE.Mesh(carBodyGeo),new THREE.Mesh(carCabinGeo),new THREE.Mesh(carLightGeo));
-  [-1,1].forEach(side=>[-1,1].forEach(axle=>parkingVehicle.add(new THREE.Mesh(carWheelGeo.clone().translate(side*.91,-.28,axle*1.18)))));
-  const vehicleBounds=new THREE.Box3().setFromObject(parkingVehicle).getSize(new THREE.Vector3());
-  const actualCarScale=4.4/Math.max(vehicleBounds.x,vehicleBounds.z);
-  const carBodyMat=new THREE.MeshStandardMaterial({color:"#68777c",roughness:.32,metalness:.18,clearcoat:.45});
-  const carGlassMat=new THREE.MeshPhysicalMaterial({color:"#243943",roughness:.18,metalness:.16,clearcoat:1});
-  const carWheelMat=new THREE.MeshStandardMaterial({color:"#171b1d",roughness:.95});
-  const fixedCars=cars.map(p=>({...p,scale:actualCarScale}));
-  add(fixedCars,carBodyGeo,carBodyMat,(p,d)=>{d.position.set(p.x,p.y+.58*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  add(fixedCars,carCabinGeo,carGlassMat,(p,d)=>{d.position.set(p.x,p.y+.58*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  add(fixedCars,carLightGeo,new THREE.MeshStandardMaterial({color:"#fff0c5",emissive:"#ffe7b4",emissiveIntensity:.8}),(p,d)=>{d.position.set(p.x,p.y+.58*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
-  const wheelRecords=fixedCars.flatMap(p=>[-1,1].flatMap(side=>[-1,1].map(axle=>({...p,wx:side*.91*p.scale,wz:axle*1.18*p.scale}))));
-  add(wheelRecords,carWheelGeo,carWheelMat,(p,d)=>{d.position.set(p.x+p.wx,p.y+.3*p.scale,p.z+p.wz);d.rotation.set(0,p.angle,Math.PI/2);d.scale.setScalar(p.scale);});
+  cars.forEach((p, i) => {
+    const car = makeCar("#8b949a", 0);
+    car.position.set(p.x, p.y, p.z); car.rotation.y = p.angle;
+    car.userData.snap = "car"; upgradeCar(car, i); parent.add(car);
+  });
   add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
   add(poles,poleGeo,poleMat,(p,d)=>{d.position.set(p.x,p.y+2.6*p.scale,p.z);d.rotation.y=p.angle;d.scale.setScalar(p.scale);});
 }

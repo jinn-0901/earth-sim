@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { buildCity } from "../engine/WorldBuilder";
+import { snapToRoads } from "../engine/Vehicles";
 import { applyRealWorld } from "../engine/RealWorld";
 import { createRealism } from "../engine/Realism";
 import { createLighting } from "../engine/Lighting";
@@ -101,7 +102,9 @@ export default function RealCityView({ location, onStatus }) {
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
-          if(disposed||!result)return;avatar=makeAvatar(scene);simulation=result.simulation;groundHeightAt=result.groundHeightAt||null;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
+          if(disposed||!result)return;
+          snapToRoads(scene, result.roads);
+          avatar=makeAvatar(scene);simulation=result.simulation;groundHeightAt=result.groundHeightAt||null;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
           const spawnRoad=result.roads.find(r=>r.width>=4);
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
           avatar.position.set(spawn[0]+2,result.groundHeightAt?result.groundHeightAt(spawn[0]+2,spawn[1]+2):0,spawn[1]+2);
