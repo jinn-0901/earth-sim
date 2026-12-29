@@ -105,10 +105,10 @@ export default function RealCityView({ location, onStatus }) {
       addCinematicAtmosphere(scene,mobileQuality);
       const loading=document.createElement("div");loading.className="world-loading";loading.textContent=label+" 도시 데이터 분석 중";el.appendChild(loading);
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
-        .then(result=>{
+        .then(async result=>{
           if(disposed||!result)return;
           addWorldLandmarks(scene, worldLocation, result.groundHeightAt);
-          textureGround(scene);
+          await textureGround(scene, renderer);
           snapToRoads(scene, result.roads);
           addLandmarks(scene, worldLocation, result.groundHeightAt);
           avatar=makeAvatar(scene);simulation=result.simulation;groundHeightAt=result.groundHeightAt||null;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
