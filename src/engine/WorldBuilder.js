@@ -214,7 +214,8 @@ function materials() {
     cache[region] = { brick: [facade(b, frame, false, shape), facade(b, frame, false, shape + 2)], stone: [facade(a, frame, false, shape), facade(a, frame, false, shape + 4)], glass: [facade("#7d99ac", "#d5dde3", true, 5), facade("#5e7484", "#aab6bf", true, 6)], shops: [storefront(0), storefront(1), storefront(2)], snow: new THREE.MeshStandardMaterial({ color: "#dce4f2", roughness: .95, side: THREE.DoubleSide }), trim: new THREE.MeshStandardMaterial({ color: "#3a3d45", roughness: .8 }) };
   }
   return cache[region];
-}\n// 외곽선을 따라 벽을 세웁니다. 창문 크기는 건물 크기와 상관없이 일정합니다.
+}
+// 외곽선을 따라 벽을 세웁니다. 창문 크기는 건물 크기와 상관없이 일정합니다.
 function walls(pts, from, to, offset, floorSpan, mat, parent) {
   const position = [], uv = [];
   let run = offset;
@@ -334,7 +335,9 @@ function addBuilding(way, origin, index, buildings, architecture) {
   const area = polygonArea(pts);
   if (pts.length >= 4) pts = roundPolygonCorners(pts, Math.min(1.5, Math.sqrt(area) * .035), 4);
   if (area < 8 || area > 40000) return;
-  const center = pts.reduce((sum,p)=>[sum[0]+p[0]/pts.length,sum[1]+p[1]/pts.length],[0,0]);\n  if (onLandmark(center[0], center[1], origin)) return;\n  const tags = way.tags || {}, type = category(tags), m = materials();
+  const center = pts.reduce((sum,p)=>[sum[0]+p[0]/pts.length,sum[1]+p[1]/pts.length],[0,0]);
+  if (onLandmark(center[0], center[1], origin)) return;
+  const tags = way.tags || {}, type = category(tags), m = materials();
   if (!palettes[type]) return;
 
   const levels = parseFloat(tags["building:levels"]);
