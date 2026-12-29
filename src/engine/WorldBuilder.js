@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { loadSeoulMap } from "./SeoulMap";
-import { plantTrees, makeCar, makeCityBus } from "./Models";
+import { plantTrees, makeCar, makeCityBus, makeShelter, setLatitude } from "./Models";
 
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
@@ -155,19 +155,32 @@ function material([color, light], roughness) {
 // 창문 8칸 x 8층
 function facade(wall, frame, glassy, seed) {
   const pair = canvasPair(), [a, e] = pair;
-  a.fillStyle = wall; a.fillRect(0, 0, 512, 512); e.fillStyle = "#000"; e.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 900; i++) { a.fillStyle = i % 2 ? "#ffffff12" : "#0000001c"; a.fillRect(seeded(i + seed) * 512, seeded(i * 3 + seed) * 512, 14, 4); }
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-    const X = x * 64 + (glassy ? 3 : 14), Y = y * 64 + (glassy ? 6 : 10), w = glassy ? 58 : 36, h = glassy ? 50 : 42;
-    a.fillStyle = frame; a.fillRect(X - 3, Y - 3, w + 6, h + 8);
-    a.fillStyle = "#202b40"; a.fillRect(X, Y, w, h);
-    const r = seeded(seed + x * 17 + y * 131);
-    if (r < .42) {
-      e.fillStyle = r < .2 ? "#ffc56e" : r < .34 ? "#ffe9bd" : "#cfe4ff"; e.fillRect(X, Y, w, h);
-      e.fillStyle = "#00000066"; e.fillRect(X, Y, w, 8 + r * 50); e.fillRect(X + w / 2 - 1, Y, 3, h);
+  a.fillStyle = wall; a.fillRect(0, 0, 512, 512);
+  e.fillStyle = "#000"; e.fillRect(0, 0, 512, 512);
+  const ribbon = !glassy && seed % 2 === 0;
+  for (let y = 0; y < 8; y++) {
+    const top = y * 64;
+    for (let x = 0; x < 8; x++) {
+      const X = x * 64 + (glassy ? 1 : ribbon ? 0 : 17), Y = top + (glassy ? 1 : 14);
+      const w = glassy ? 62 : ribbon ? 64 : 30, h = glassy ? 50 : ribbon ? 30 : 40;
+      const sky = a.createLinearGradient(0, Y, 0, Y + h);
+      sky.addColorStop(0, glassy ? "#9fbdd0" : "#64798a");
+      sky.addColorStop(1, glassy ? "#4f6f87" : "#34434f");
+      a.fillStyle = sky; a.fillRect(X, Y, w, h);
+      a.fillStyle = frame;
+      a.fillRect(X, Y, glassy || ribbon ? 2 : w, 2);
+      if (glassy || ribbon) a.fillRect(X, Y, 2, h);
+      else a.fillRect(X - 3, Y + h, w + 6, 4);
+      const r = seeded(seed + x * 17 + y * 131);
+      if (r < .3) {
+        e.fillStyle = r < .2 ? "#e9bd7c" : "#c9d8ea";
+        e.fillRect(X + 2, Y + 2, w - 4, h - 4);
+      }
     }
+    if (glassy) { a.fillStyle = frame; a.fillRect(0, top + 52, 512, 4); }
+    else { a.fillStyle = "#00000018"; a.fillRect(0, top + 62, 512, 2); }
   }
-  return material(pair, glassy ? .35 : .85);
+  return material(pair, glassy ? .25 : .9);
 }
 // 1층 상가 4칸 (한 칸 6m)
 // 1층 상가의 유리 진열창과 실내 조명
@@ -186,9 +199,9 @@ function storefront(seed) {
 }
 function materials() {
   if (!cache) cache = {
-    brick: [facade("#7a4536", "#2c211d", false, 1), facade("#8d5a43", "#d8cfc0", false, 2)],
-    stone: [facade("#b8ae9d", "#57534c", false, 3), facade("#d3ccbd", "#6c675f", false, 4)],
-    glass: [facade("#34475f", "#8fa0b3", true, 5), facade("#27333f", "#59656f", true, 6)],
+    brick: [facade("#b07a63", "#eadfd2", false, 1), facade("#c9a184", "#f1e9de", false, 3)],
+    stone: [facade("#dcd6ca", "#8d877c", false, 2), facade("#c8c9c6", "#70757a", false, 4)],
+    glass: [facade("#7d99ac", "#d5dde3", true, 5), facade("#5e7484", "#aab6bf", true, 6)],
     shops: [storefront(0), storefront(1), storefront(2)],
     snow: new THREE.MeshStandardMaterial({ color: "#dce4f2", roughness: .95, side: THREE.DoubleSide }),
     trim: new THREE.MeshStandardMaterial({ color: "#3a3d45", roughness: .8 })
@@ -606,14 +619,17 @@ function addTransitFeatures(scene,elements,origin,groundHeightAt=()=>0){
   const glass=new THREE.MeshPhysicalMaterial({color:"#819ba2",roughness:.24,metalness:.12,transparent:true,opacity:.55});
   const roof=new THREE.MeshStandardMaterial({color:"#46545a",metalness:.25,roughness:.6});
   const sign=new THREE.MeshStandardMaterial({color:"#24604f",emissive:"#153c30",emissiveIntensity:.2});
-  const shelter=new THREE.MeshPhysicalMaterial({color:"#9aafb1",roughness:.3,transparent:true,opacity:.5});
   add(subway,new THREE.BoxGeometry(2.8,1.65,2.1),glass,(f,y,d)=>d.position.set(f.x,y+.85,f.z));
   add(subway,new THREE.BoxGeometry(3.05,.16,2.35),roof,(f,y,d)=>d.position.set(f.x,y+1.72,f.z));
   add(subway,new THREE.BoxGeometry(1.25,.34,.08),sign,(f,y,d)=>d.position.set(f.x,y+2.02,f.z+1.05));
   add(stations,new THREE.BoxGeometry(3.8,2.5,3.2),glass,(f,y,d)=>d.position.set(f.x,y+1.25,f.z));
   add(stations,new THREE.BoxGeometry(4.1,.2,3.5),roof,(f,y,d)=>d.position.set(f.x,y+2.6,f.z));
-  add(buses,new THREE.BoxGeometry(2.5,1.8,.12),shelter,(f,y,d)=>d.position.set(f.x,y+.95,f.z));
-  add(buses,new THREE.BoxGeometry(2.8,.14,1.2),roof,(f,y,d)=>d.position.set(f.x,y+1.9,f.z));
+  buses.forEach(f => {
+    const model = makeShelter();
+    model.position.set(f.x, groundHeightAt(f.x, f.z), f.z);
+    model.rotation.y = f.angle || 0;
+    group.add(model);
+  });
   return features.length;
 }
 
@@ -669,6 +685,7 @@ function addPaperLanterns(parent, records, mobileQuality) {
   }
 }
 export async function buildCity(scene, location, signal, status) {
+  setLatitude(location.lat);
   const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
   const latSpan = .0032, lonSpan = .0038 / Math.max(.25, Math.cos(location.lat * Math.PI / 180));
   const bbox = [location.lat - latSpan, location.lon - lonSpan, location.lat + latSpan, location.lon + lonSpan].join(",");
