@@ -123,7 +123,7 @@ export function makeCar(color, variant = 0) {
     wheels(parts, .84, .36, [-1.45, 1.45]);
     cache.set(key, build(parts));
   }
-  const c = cache.get(key).clone(); c.scale.setScalar(.82); return c;
+  return cache.get(key).clone();
 }
 
 export function makeCityBus(color = "#1f5fa8") {
@@ -147,7 +147,7 @@ export function makeCityBus(color = "#1f5fa8") {
     wheels(parts, 1.18, .5, [-3.3, 3.4]);
     cache.set(key, build(parts));
   }
-  const c = cache.get(key).clone(); c.scale.setScalar(.85); return c;
+  return cache.get(key).clone();
 }
 export function makeShelter() {
   const steel = phys("#3b4248", { metalness: .7, roughness: .35 });
