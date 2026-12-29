@@ -859,8 +859,12 @@ export async function buildCity(scene, location, signal, status) {
     if (osmResult.status === "fulfilled") data = osmResult.value;
     if (seoulMap) {
       const roadsData = (data?.elements || []).filter(w => w.tags?.highway);
+      const k = Math.cos(location.lat * Math.PI / 180);
+      const near = w => Math.min(...(w.geometry || []).map(p =>
+        ((p.lon - location.lon) * k) ** 2 + (p.lat - location.lat) ** 2));
+      const byNear = list => [...list].sort((a, b) => near(a) - near(b));
       const widths = { motorway: 15, trunk: 13, primary: 11, secondary: 9, tertiary: 7, residential: 6.2, unclassified: 5.5, service: 4.2, living_street: 5, pedestrian: 4.5, footway: 2.1, path: 1.8, cycleway: 2.4 };
-      const roads = roadsData.slice(0, mobileQuality ? 280 : 850).map(w => ({
+      const roads = byNear(roadsData).slice(0, mobileQuality ? 280 : 850).map(w => ({
         points: (w.geometry || []).map(p => toLocal(p, location)),
         width: widths[w.tags.highway] || 5.8,
         kind: w.tags.highway
@@ -878,6 +882,10 @@ export async function buildCity(scene, location, signal, status) {
   if (signal.aborted) return null;
   status?.("도시 형태와 건축물 구성 중");
   const ways = (data.elements || []).filter(element => element.type === "way"), roadsData = ways.filter(w => w.tags?.highway);
+  const k = Math.cos(location.lat * Math.PI / 180);
+  const near = w => Math.min(...(w.geometry || []).map(p =>
+    ((p.lon - location.lon) * k) ** 2 + (p.lat - location.lat) ** 2));
+  const byNear = list => [...list].sort((a, b) => near(a) - near(b));
   const partWays = ways.filter(w => w.tags?.["building:part"] && w.tags["building:part"] !== "no");
   const partCenters = partWays.map(w => {
     const pts = (w.geometry || []).map(p => toLocal(p, location));
@@ -894,9 +902,9 @@ export async function buildCity(scene, location, signal, status) {
   const ground = new THREE.Group(), parks = new THREE.Group(), architecture = new THREE.Group();
   scene.add(ground, parks, architecture);
   const roads = [], buildings = [];
-  roadsData.slice(0, mobileQuality ? 280 : 850).forEach(w => addRoad(w, location, roads, ground));
+  byNear(roadsData).slice(0, mobileQuality ? 280 : 850).forEach(w => addRoad(w, location, roads, ground));
   ways.filter(w => w.tags?.leisure || w.tags?.landuse || w.tags?.natural === "wood").slice(0, mobileQuality ? 40 : 120).forEach(w => addPark(w, location, parks));
-  buildingData.slice(0, mobileQuality ? 320 : 1000).forEach((w, i) => addBuilding(w, location, i, buildings, architecture));
+  byNear(buildingData).slice(0, mobileQuality ? 320 : 1000).forEach((w, i) => addBuilding(w, location, i, buildings, architecture));
   const mappedObjects=addOSMStreetObjects(scene,data.elements||[],location);
   if(mappedObjects.treeCount<50)addTrees(scene, roads, parks, buildings, mobileQuality);
   const transitCount=addTransitFeatures(scene,data.elements||[],location);
