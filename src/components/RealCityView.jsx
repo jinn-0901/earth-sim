@@ -108,7 +108,6 @@ export default function RealCityView({ location, onStatus }) {
         .then(async result=>{
           if(disposed||!result)return;
           addWorldLandmarks(scene, worldLocation, result.groundHeightAt);
-          await textureGround(scene, renderer);
           snapToRoads(scene, result.roads);
           addLandmarks(scene, worldLocation, result.groundHeightAt);
           avatar=makeAvatar(scene);simulation=result.simulation;groundHeightAt=result.groundHeightAt||null;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
@@ -117,6 +116,7 @@ export default function RealCityView({ location, onStatus }) {
           avatar.position.set(spawn[0]+2,result.groundHeightAt?result.groundHeightAt(spawn[0]+2,spawn[1]+2):0,spawn[1]+2);
           realism=createRealism(scene,renderer,camera,result,mobileQuality);
           night=createNight(scene,result,worldLocation);
+          await textureGround(scene, renderer);
           loading.remove();
           onStatus?.(label+" · 건물 "+result.buildingCount+"개 · 도로 "+result.roadCount+"개 · "+(result.chunksLoaded ? "서울 3D 타일 "+result.chunksLoaded+"개" : result.realModelCount ? "실물 3D 모델 "+result.realModelCount+"개" : "OSM 건물 데이터"));
         }).catch(error=>{
