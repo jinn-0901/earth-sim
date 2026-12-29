@@ -17,7 +17,6 @@ function instances(scene, geometry, material, records) {
 }
 export function createRealism(scene, renderer, camera, city, mobile) {
   city.architecture?.traverse(o => { const m = o.material; if (m?.map && m.emissiveMap) { m.bumpMap = m.map; m.bumpScale = 2; m.needsUpdate = true; } });
-  detailBuildings(scene, city.buildings || []);
   const sun = scene.getObjectByName("world-sun");
   if (sun) { renderer.shadowMap.enabled = !mobile; renderer.shadowMap.type = THREE.PCFSoftShadowMap; sun.castShadow = true;
     sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); sun.shadow.bias = -.0004;
