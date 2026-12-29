@@ -432,6 +432,8 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0, mobileQuality = f
     const isBus = road.width >= 6.2 && index % (mobileQuality ? 27 : 9) === 0;
     if (!isBus && index % (mobileQuality ? 12 : 3) !== 0) return;
     const vehicle = isBus ? makeCityBus(busColors[Math.floor(index / 9) % busColors.length]) : makeCar(carColors[index % carColors.length], index % 4 === 0 ? 1 : 0);
+    const s = new THREE.Box3().setFromObject(vehicle).getSize(new THREE.Vector3());
+    vehicle.scale.multiplyScalar((isBus ? 10 : 4.4) / Math.max(s.x, s.z));
     const route = road.points;
     const segment = Math.min(route.length - 2, Math.floor(seeded(index + 19) * (route.length - 1)));
     vehicle.position.set(route[segment][0], groundHeightAt(route[segment][0], route[segment][1]) + (isBus ? 0 : .12), route[segment][1]);
