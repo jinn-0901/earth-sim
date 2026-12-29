@@ -5,6 +5,7 @@ import { buildCity } from "../engine/WorldBuilder";
 import { applyRealWorld } from "../engine/RealWorld";
 import { createRealism } from "../engine/Realism";
 import { createLighting } from "../engine/Lighting";
+import { createNight } from "../engine/Night";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function makeAvatar(scene) {
@@ -44,12 +45,13 @@ export default function RealCityView({ location, onStatus }) {
   useEffect(() => {
     const worldLocation = { lat, lon, label };
     const el=host.current; if(!el)return;
-    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null,realism=null,groundHeightAt=null,updateLighting=null;
+    let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null,realism=null,groundHeightAt=null,updateLighting=null,night=null;
     const abort=new AbortController();
     const mobileQuality = window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches ?? false;
     try {
       scene=new THREE.Scene(); scene.background=new THREE.Color("#b9c8ce"); scene.fog=new THREE.FogExp2("#b9c8ce",mobileQuality ? .0024 : .00135);
       camera=new THREE.PerspectiveCamera(mobileQuality ? 64 : 62,el.clientWidth/Math.max(1,el.clientHeight),.1,mobileQuality ? 680 : 5200);
+      if(camera.far<450){camera.far=450;camera.updateProjectionMatrix();}
       renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance",alpha:false,depth:true,stencil:false});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileQuality ? 1 : 1.75)); renderer.setSize(el.clientWidth,el.clientHeight);
       renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
@@ -88,6 +90,7 @@ export default function RealCityView({ location, onStatus }) {
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
           avatar.position.set(spawn[0]+2,result.groundHeightAt?result.groundHeightAt(spawn[0]+2,spawn[1]+2):0,spawn[1]+2);
           realism=createRealism(scene,renderer,camera,result,mobileQuality);
+          night=createNight(scene,result,worldLocation);
           loading.remove();
           onStatus?.(label+" · 건물 "+result.buildingCount+"개 · 도로 "+result.roadCount+"개 · "+(result.chunksLoaded ? "서울 3D 타일 "+result.chunksLoaded+"개" : result.realModelCount ? "실물 3D 모델 "+result.realModelCount+"개" : "OSM 건물 데이터"));
         }).catch(error=>{
@@ -130,6 +133,7 @@ export default function RealCityView({ location, onStatus }) {
         }else{camera.position.set(0,80,100);camera.lookAt(0,0,0);}
         realWorld?.update(dt,camera);
         updateLighting?.(t);
+        night?.(camera);
         if(realism && avatar) realism.render(avatar.position); else renderer.render(scene,camera);
       };
       raf=requestAnimationFrame(tick);
