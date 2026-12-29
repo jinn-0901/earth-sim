@@ -1,12 +1,10 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { SSAOPass } from "three/examples/jsm/postprocessing/SSAOPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
-const V = THREE.Vector3, UP = new V(0, 1, 0);
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...extra });
 const inside = (x, z, p) => p.reduce((hit, a, i) => {
   const b = p[(i + 1) % p.length];
@@ -48,39 +46,9 @@ function detailBuildings(scene, buildings) {
   instances(scene, new THREE.SphereGeometry(.22, 10, 8), mat("#ffe2b0", { emissive: "#ff8a30", emissiveIntensity: .8 }), lanterns);
 
 }
-function plantTrees(scene, roads, mobile) {
-  const nodes = [{ p: new V() }], targets = Array.from({ length: 180 }, () => new V().randomDirection().multiplyScalar(Math.cbrt(Math.random()) * 2).add(new V(0, 4, 0)));
-  for (let y = .35; y < 2.3; y += .35) nodes.push({ p: new V(0, y, 0), parent: nodes.at(-1) });
-  for (let step = 0; step < 35; step++) {
-    const pull = new Map();
-    targets.forEach(t => { let best, d = 2; nodes.forEach(n => { const l = n.p.distanceTo(t); if (l < d) { d = l; best = n; } }); if (best) pull.set(best, (pull.get(best) || new V()).add(t.clone().sub(best.p).normalize())); });
-    pull.forEach((dir, n) => nodes.push({ p: n.p.clone().addScaledVector(dir.normalize(), .3), parent: n }));
-    for (let i = targets.length - 1; i >= 0; i--) if (nodes.some(n => n.p.distanceTo(targets[i]) < .45)) targets.splice(i, 1);
-  }
-  const barkParts = nodes.filter(n => n.parent).map(n => {
-    const d = n.p.clone().sub(n.parent.p), radius = Math.max(.02, .18 - n.p.y * .032), geo = new THREE.CylinderGeometry(radius * .85, radius, d.length() * 1.1, 5);
-    geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()));
-    const c = n.p.clone().add(n.parent.p).multiplyScalar(.5); return geo.translate(c.x, c.y, c.z);
-  });
-  const bark = mergeGeometries(barkParts); barkParts.forEach(g => g.dispose());
-  const leafParts = nodes.filter(n => n.p.y > 2.6).flatMap(n => Array.from({ length: 5 }, () => new THREE.CircleGeometry(.13, 5)
-    .rotateX(Math.random() * 6).rotateY(Math.random() * 6).translate(n.p.x + (Math.random() - .5) * .5, n.p.y + (Math.random() - .5) * .5, n.p.z + (Math.random() - .5) * .5)));
-  const leaves = mergeGeometries(leafParts); leafParts.forEach(g => g.dispose());
-  const spots = [], cap = mobile ? 72 : 280;
-  roads.forEach(road => road.points.slice(1).forEach((b, i) => {
-    if (road.width < 4 || spots.length >= cap) return;
-    const a = road.points[i], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-    for (let d = 6; d < len && spots.length < cap; d += mobile ? 24 : 14) {
-      const off = road.width / 2 + 1.2; spots.push({ x: a[0] + dx * d / len - dz / len * off, y: 0, z: a[1] + dz * d / len + dx / len * off, r: Math.random() * 6 });
-    }
-  }));
-  instances(scene, bark, mat("#4b3628"), spots);
-  const month = new Date().getMonth(), color = month === 11 || month < 2 ? "#c6a36b" : month < 4 ? "#d8a5b0" : month < 9 ? "#4f8a45" : "#d9822b";
-  instances(scene, leaves, mat(color, { side: THREE.DoubleSide }), spots);
-}
 export function createRealism(scene, renderer, camera, city, mobile) {
   city.architecture?.traverse(o => { const m = o.material; if (m?.map && m.emissiveMap) { m.bumpMap = m.map; m.bumpScale = 2; m.needsUpdate = true; } });
-  detailBuildings(scene, city.buildings || []); plantTrees(scene, city.roads || [], mobile);
+  detailBuildings(scene, city.buildings || []);
   const sun = scene.getObjectByName("world-sun");
   if (sun) { renderer.shadowMap.enabled = !mobile; renderer.shadowMap.type = THREE.PCFSoftShadowMap; sun.castShadow = true;
     sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); sun.shadow.bias = -.0004;
