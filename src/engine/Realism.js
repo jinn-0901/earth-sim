@@ -5,16 +5,6 @@ import { SSAOPass } from "three/examples/jsm/postprocessing/SSAOPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...extra });
-function instances(scene, geometry, material, records) {
-  if (!records.length || !geometry) return;
-  const mesh = new THREE.InstancedMesh(geometry, material, records.length), dummy = new THREE.Object3D();
-  records.forEach((p, i) => {
-    dummy.position.set(p.x, p.y, p.z); dummy.rotation.y = p.r || 0;
-    dummy.scale.set(p.sx || 1, p.sy || 1, 1); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
-  });
-  mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh);
-}
 export function createRealism(scene, renderer, camera, city, mobile) {
   city.architecture?.traverse(o => { const m = o.material; if (m?.map && m.emissiveMap) { m.bumpMap = m.map; m.bumpScale = 2; m.needsUpdate = true; } });
   const sun = scene.getObjectByName("world-sun");
