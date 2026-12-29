@@ -142,7 +142,6 @@ function addRoad(way, origin, roads, ground) {
   if (!pedestrian) roads.push({ points: pts, width, kind });
 }
 // 영상 참고: 겨울 저녁, 불 켜진 창문, 1층 상가와 한글 간판
-let cache;
 function canvasPair() {
   return [0, 1].map(() => { const c = document.createElement("canvas"); c.width = c.height = 512; return c.getContext("2d"); });
 }
