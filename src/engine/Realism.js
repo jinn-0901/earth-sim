@@ -6,10 +6,6 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...extra });
-const inside = (x, z, p) => p.reduce((hit, a, i) => {
-  const b = p[(i + 1) % p.length];
-  return (a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0] ? !hit : hit;
-}, false);
 function instances(scene, geometry, material, records) {
   if (!records.length || !geometry) return;
   const mesh = new THREE.InstancedMesh(geometry, material, records.length), dummy = new THREE.Object3D();
@@ -18,33 +14,6 @@ function instances(scene, geometry, material, records) {
     dummy.scale.set(p.sx || 1, p.sy || 1, 1); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
   });
   mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh);
-}
-function detailBuildings(scene, buildings) {
-  const trim = [], mullions = [], lanterns = [];
-  (buildings || []).forEach(p => {
-    if (!Array.isArray(p) || p.length < 3) return;
-    const h = p.height || 9; let run = p.offset || 0;
-    p.forEach((a, i) => {
-      const b = p[(i + 1) % p.length], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz), start = run;
-      run += len; if (len < 2) return;
-      let nx = -dz / len, nz = dx / len;
-      if (inside((a[0] + b[0]) / 2 + nx * .3, (a[1] + b[1]) / 2 + nz * .3, p)) { nx = -nx; nz = -nz; }
-      const r = Math.atan2(-dz, dx);
-      for (let s = Math.ceil((start - 1.5) / 3) * 3 + 1.5; s < run; s += 3) {
-        const d = s - start; if (d < 1 || d > len - 1) continue;
-        const x = a[0] + dx * d / len + nx * .1, z = a[1] + dz * d / len + nz * .1;
-        if (p.glass) mullions.push({ x, y: h / 2, z, r, sy: Math.max(1, h - 4) });
-        else if (trim.length < 12000) for (let y = 5.6; y < Math.min(h - 1, 36) && trim.length < 12000; y += 3.15)
-          trim.push({ x, y, z, r });
-        if (lanterns.length < 350 && Math.abs(d % 6 - 3) < 1.5) lanterns.push({ x: x + nx * .5, y: 3, z: z + nz * .5 });
-      }
-    });
-
-  });
-  instances(scene, new THREE.BoxGeometry(1.9, .14, .28), mat("#d9d2c4"), trim);
-  instances(scene, new THREE.BoxGeometry(.1, 1, .2), mat("#9aa7b5", { metalness: .7, roughness: .3 }), mullions);
-  instances(scene, new THREE.SphereGeometry(.22, 10, 8), mat("#ffe2b0", { emissive: "#ff8a30", emissiveIntensity: .8 }), lanterns);
-
 }
 export function createRealism(scene, renderer, camera, city, mobile) {
   city.architecture?.traverse(o => { const m = o.material; if (m?.map && m.emissiveMap) { m.bumpMap = m.map; m.bumpScale = 2; m.needsUpdate = true; } });
