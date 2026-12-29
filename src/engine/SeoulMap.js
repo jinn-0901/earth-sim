@@ -244,7 +244,8 @@ function drawFacade(type, variant, light) {
   }
   if (style === 0) [0, 508].forEach(x => rect("#8f9aa3", x, 0, 4, 512));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
-}\nfunction cached(map, type, variant, light) {
+}
+function cached(map, type, variant, light) {
   const key = type + ":" + variant;
   if (!map.has(key)) map.set(key, drawFacade(type, variant, light));
   return map.get(key);
