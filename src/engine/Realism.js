@@ -22,7 +22,7 @@ function instances(scene, geometry, material, records) {
   mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh);
 }
 function detailBuildings(scene, buildings) {
-  const trim = [], mullions = [], lanterns = [], roof = [];
+  const trim = [], mullions = [], lanterns = [];
   (buildings || []).forEach(p => {
     if (!Array.isArray(p) || p.length < 3) return;
     const h = p.height || 9; let run = p.offset || 0;
@@ -41,25 +41,12 @@ function detailBuildings(scene, buildings) {
         if (lanterns.length < 350 && Math.abs(d % 6 - 3) < 1.5) lanterns.push({ x: x + nx * .5, y: 3, z: z + nz * .5 });
       }
     });
-    if (h < 10 && p.length <= 8) {
-      const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
-      p.forEach((a, i) => { const b = p[(i + 1) % p.length]; roof.push(a[0], h + .3, a[1], b[0], h + .3, b[1], cx, h + 2.4, cz); });
-    }
+
   });
   instances(scene, new THREE.BoxGeometry(1.9, .14, .28), mat("#d9d2c4"), trim);
   instances(scene, new THREE.BoxGeometry(.1, 1, .2), mat("#9aa7b5", { metalness: .7, roughness: .3 }), mullions);
   instances(scene, new THREE.SphereGeometry(.22, 10, 8), mat("#ffe2b0", { emissive: "#ff8a30", emissiveIntensity: .8 }), lanterns);
-  if (roof.length) {
-    const canvas = document.createElement("canvas"); canvas.width = canvas.height = 128;
-    const g = canvas.getContext("2d"); g.fillStyle = "#4a515c"; g.fillRect(0, 0, 128, 128); g.fillStyle = "#1d2128";
-    for (let x = 0; x < 128; x += 16) g.fillRect(x, 0, 5, 128);
-    for (let y = 0; y < 128; y += 32) g.fillRect(0, y, 128, 3);
-    const tex = new THREE.CanvasTexture(canvas); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
-    const uv = []; for (let i = 0; i < roof.length; i += 3) uv.push(roof[i] / 3, roof[i + 2] / 3);
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(roof, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, mat("#fff", { map: tex, bumpMap: tex, side: THREE.DoubleSide })); mesh.castShadow = true; scene.add(mesh);
-  }
+
 }
 function plantTrees(scene, roads, mobile) {
   const nodes = [{ p: new V() }], targets = Array.from({ length: 180 }, () => new V().randomDirection().multiplyScalar(Math.cbrt(Math.random()) * 2).add(new V(0, 4, 0)));
