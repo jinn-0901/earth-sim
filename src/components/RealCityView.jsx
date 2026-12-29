@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { buildCity } from "../engine/WorldBuilder";
-import { snapToRoads } from "../engine/Vehicles";
+import { snapToRoads, setCountry } from "../engine/Vehicles";
+import { addWorldLandmarks } from "../engine/WorldLandmarks";
+import { textureGround } from "../engine/Ground";
 import { addLandmarks } from "../engine/Landmarks";
 import { applyRealWorld } from "../engine/RealWorld";
 import { createRealism } from "../engine/Realism";
@@ -62,6 +64,7 @@ export default function RealCityView({ location, onStatus }) {
   const { lat, lon, label } = location;
   useEffect(() => {
     const worldLocation = { lat, lon, label };
+    setCountry(worldLocation);
     const el=host.current; if(!el)return;
     let renderer,scene,camera,avatar,raf,observer,last=0,yaw=0,pitch=.12,drag=false,px=0,py=0,disposed=false,simulation=null,realWorld=null,realism=null,groundHeightAt=null,updateLighting=null,night=null;
     const abort=new AbortController();
@@ -104,6 +107,8 @@ export default function RealCityView({ location, onStatus }) {
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
           if(disposed||!result)return;
+          addWorldLandmarks(scene, worldLocation, result.groundHeightAt);
+          textureGround(scene);
           snapToRoads(scene, result.roads);
           addLandmarks(scene, worldLocation, result.groundHeightAt);
           avatar=makeAvatar(scene);simulation=result.simulation;groundHeightAt=result.groundHeightAt||null;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);

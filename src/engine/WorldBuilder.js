@@ -3,6 +3,7 @@ import { loadSeoulMap } from "./SeoulMap";
 import { plantTrees, makeCar, makeCityBus, makeShelter, setLatitude } from "./Models";
 import { upgradeCar, upgradeBus } from "./Vehicles";
 import { onLandmark } from "./Landmarks";
+import { isWorldLandmarkNear } from "./WorldLandmarks";
 
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
@@ -335,7 +336,8 @@ function addBuilding(way, origin, index, buildings, architecture) {
   if (pts.length >= 4) pts = roundPolygonCorners(pts, Math.min(1.5, Math.sqrt(area) * .035), 4);
   if (area < 8 || area > 40000) return;
   const center = pts.reduce((sum,p)=>[sum[0]+p[0]/pts.length,sum[1]+p[1]/pts.length],[0,0]);
-  if (onLandmark(center[0], center[1], origin)) return;
+  if (onLandmark(center[0], center[1], origin) ||
+      isWorldLandmarkNear(center[0], center[1], origin, 40)) return;
   const tags = way.tags || {}, type = category(tags), m = materials();
   if (!palettes[type]) return;
 
