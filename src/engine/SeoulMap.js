@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { plantTrees } from "./Models";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
@@ -744,57 +745,14 @@ function createProps(tile, props, originEast, originNorth, groundOffset, parent,
     const mesh = new THREE.InstancedMesh(geometry, material, items.length);
     items.forEach((item,i)=>{transform(item,dummy);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
     mesh.count=items.length;mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=true;
-    mesh.castShadow = geometry === trunkGeo || geometry === crownGeo;
+    mesh.castShadow = true;
     mesh.receiveShadow = true; parent.add(mesh);
   };
   const trees=records.filter(p=>p.type===0||p.type===7).slice(0,options.mobileQuality?85:260);
   const lamps=records.filter(p=>p.type===1),signals=records.filter(p=>p.type===2);
   const shelters=records.filter(p=>p.type===3),subways=records.filter(p=>p.type===4);
   const cars=records.filter(p=>p.type===5).slice(0,options.mobileQuality?24:100),poles=records.filter(p=>p.type===6);
-  const month=new Date().getMonth()+1;
-  const season=month>=3&&month<=5?"spring":month>=6&&month<=8?"summer":month>=9&&month<=11?"autumn":"winter";
-  const trunkGeo=new THREE.CylinderGeometry(.13,.22,1,7),branchGeo=new THREE.CylinderGeometry(.035,.08,1,5),crownGeo=new THREE.IcosahedronGeometry(1,1);
-  const bark=new THREE.MeshStandardMaterial({color:"#594333",roughness:1});
-  const trunkMesh=new THREE.InstancedMesh(trunkGeo,bark,trees.length);
-  const branchMesh=new THREE.InstancedMesh(branchGeo,bark,trees.length*72);
-  const leafColors=season==="spring"?["#b7c98a","#d7a6ad","#f0c9ca"]:season==="autumn"?["#b65f32","#c58a3e","#8e4937"]:season==="winter"?["#294536"]:["#315c3d","#47764a","#66844c"];
-  const leafMeshes=leafColors.map(color=>new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.72,1),new THREE.MeshStandardMaterial({color,roughness:.94}),trees.length*14));
-  const blossomMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(.105,7,6),new THREE.MeshStandardMaterial({color:"#f2dce0",roughness:.72}),trees.length*21);
-  const dummyTree=new THREE.Object3D(),up=new THREE.Vector3(0,1,0);
-  let branchCount=0,flowerCount=0;const leafCounts=leafMeshes.map(()=>0);
-  const addBranch=(a,b,radius)=>{const from=new THREE.Vector3(...a),to=new THREE.Vector3(...b),dir=to.clone().sub(from),length=dir.length();if(length<.025)return;dummyTree.position.copy(from).add(to).multiplyScalar(.5);dummyTree.quaternion.setFromUnitVectors(up,dir.normalize());dummyTree.scale.set(radius,length,radius);dummyTree.updateMatrix();branchMesh.setMatrixAt(branchCount++,dummyTree.matrix);};
-  trees.forEach((p,index)=>{
-    const random=n=>{const v=Math.sin((index+1)*127.1+n*311.7)*43758.5453;return v-Math.floor(v);};
-    const s=p.scale*(p.type===7?1.15:1),height=(4.3+random(1)*1.5)*s;
-    dummyTree.position.set(p.x,p.y+height/2,p.z);dummyTree.rotation.y=p.angle;dummyTree.scale.set(s*.72,height,s*.72);dummyTree.updateMatrix();trunkMesh.setMatrixAt(index,dummyTree.matrix);
-    for(let k=0;k<7;k++){
-      const angle=k*Math.PI*2/7+random(k+2)*.38,baseY=height*(.36+random(k+4)*.34),spread=(1.25+random(k+8)*.9)*s;
-      const tip=[p.x+Math.cos(angle)*spread,p.y+height*(.82+random(k+12)*.2),p.z+Math.sin(angle)*spread];
-      const mid=[p.x+Math.cos(angle)*spread*.48,p.y+baseY+(tip[1]-p.y-baseY)*.58,p.z+Math.sin(angle)*spread*.48];
-      const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(p.x,p.y+baseY,p.z),new THREE.Vector3(p.x+Math.cos(angle)*spread*.22,p.y+baseY+.45*s,p.z+Math.sin(angle)*spread*.22),new THREE.Vector3(...mid),new THREE.Vector3(...tip)],false,"centripetal");
-      const points=curve.getPoints(4);for(let j=0;j<points.length-1;j++)addBranch(points[j].toArray(),points[j+1].toArray(),(.085-j*.012)*s);
-      for(let t=0;t<2;t++){const side=angle+(t?1:-1)*(.55+random(k*5+t)*.45),end=[tip[0]+Math.cos(side)*.62*s,tip[1]+(.18+random(k+t+19)*.35)*s,tip[2]+Math.sin(side)*.62*s];const twig=new THREE.CatmullRomCurve3([new THREE.Vector3(...mid),new THREE.Vector3(...tip),new THREE.Vector3(...end)],false,"centripetal").getPoints(3);for(let j=0;j<twig.length-1;j++)addBranch(twig[j].toArray(),twig[j+1].toArray(),(.042-j*.009)*s);}
-      if(leafMeshes.length && (season!=="winter" || p.type===7 || index%4===0))for(let n=0;n<(season==="winter"?2:season==="summer"?2:3);n++){const v=Math.floor(random(k*11+n+27)*leafMeshes.length),slot=leafCounts[v]++;dummyTree.position.set(tip[0]+(random(k*13+n+33)-.5)*.72*s,tip[1]+(random(k*17+n+41)-.35)*.62*s,tip[2]+(random(k*19+n+47)-.5)*.72*s);const size=(.62+random(k*23+n+51)*.35)*s;dummyTree.scale.set(size*1.05,size*.82,size);dummyTree.rotation.set(random(k+n+55),random(k+n+56)*6,random(k+n+57));dummyTree.updateMatrix();leafMeshes[v].setMatrixAt(slot,dummyTree.matrix);}
-      if(season==="spring")for(let n=0;n<3;n++){dummyTree.position.set(tip[0]+(random(k*29+n+61)-.5)*.72*s,tip[1]+(random(k*31+n+67)-.35)*.55*s,tip[2]+(random(k*37+n+71)-.5)*.72*s);dummyTree.scale.setScalar(.72+random(k+n+73)*.45);dummyTree.updateMatrix();blossomMesh.setMatrixAt(flowerCount++,dummyTree.matrix);}
-    }
-  });
-  trunkMesh.count=trees.length;trunkMesh.instanceMatrix.needsUpdate=true;trunkMesh.castShadow=true;parent.add(trunkMesh);
-  branchMesh.count=branchCount;branchMesh.instanceMatrix.needsUpdate=true;branchMesh.castShadow=true;parent.add(branchMesh);
-  leafMeshes.forEach((mesh,i)=>{mesh.count=leafCounts[i];mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;parent.add(mesh);});
-  blossomMesh.count=flowerCount;blossomMesh.instanceMatrix.needsUpdate=true;parent.add(blossomMesh);
-  const lanternCount=Math.min(trees.length,options.mobileQuality?3:8);
-  const lanternWood=new THREE.MeshStandardMaterial({color:"#40352b",roughness:.9});
-  const lanternPaper=new THREE.MeshPhysicalMaterial({color:"#f3dfb9",roughness:.82,transmission:.58,thickness:.12,transparent:true,opacity:.88,emissive:"#9a6330",emissiveIntensity:.12,side:THREE.DoubleSide});
-  const lanternGlow=new THREE.MeshBasicMaterial({color:"#ffd99b"});
-  for(let i=0;i<lanternCount;i++){
-    const p=trees[Math.floor(i*trees.length/lanternCount)],root=new THREE.Group();root.position.set(p.x,p.y,p.z);
-    const post=new THREE.Mesh(new THREE.CylinderGeometry(.04,.06,1.1,6),lanternWood);post.position.y=.55;root.add(post);
-    const body=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.56,8,1,true),lanternPaper);body.position.y=1.35;root.add(body);
-    const roof=new THREE.Mesh(new THREE.ConeGeometry(.36,.18,8),lanternWood);roof.position.y=1.72;root.add(roof);
-    const core=new THREE.Mesh(new THREE.SphereGeometry(.1,7,6),lanternGlow);core.position.y=1.35;root.add(core);
-    if(i<2){const light=new THREE.PointLight(0xffc77f,.45,6,2);light.position.y=1.35;light.userData.nightOnly=true;light.userData.nightIntensity=.9;root.add(light);}
-    parent.add(root);
-  }
+  plantTrees(parent, trees);
   const poleGeo=new THREE.CylinderGeometry(.045,.075,5.2,7),poleMat=new THREE.MeshStandardMaterial({color:"#424a47",metalness:.55,roughness:.58});
   const armGeo=new THREE.BoxGeometry(1.05,.075,.075),headGeo=new THREE.BoxGeometry(.52,.16,.28);
   const headMat=new THREE.MeshStandardMaterial({color:"#f4e5bd",emissive:"#e8d39c",emissiveIntensity:.02});
