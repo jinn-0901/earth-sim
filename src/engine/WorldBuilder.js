@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { loadSeoulMap } from "./SeoulMap";
 import { plantTrees, makeCar, makeCityBus, makeShelter, setLatitude } from "./Models";
-import { upgradeCar } from "./Vehicles";
+import { upgradeCar, upgradeBus } from "./Vehicles";\nimport { onLandmark } from "./Landmarks";
 
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
@@ -198,18 +198,22 @@ function storefront(seed) {
   }
   return material(pair, .6);
 }
-function materials() {
-  if (!cache) cache = {
-    brick: [facade("#b07a63", "#eadfd2", false, 1), facade("#c9a184", "#f1e9de", false, 3)],
-    stone: [facade("#dcd6ca", "#8d877c", false, 2), facade("#c8c9c6", "#70757a", false, 4)],
-    glass: [facade("#7d99ac", "#d5dde3", true, 5), facade("#5e7484", "#aab6bf", true, 6)],
-    shops: [storefront(0), storefront(1), storefront(2)],
-    snow: new THREE.MeshStandardMaterial({ color: "#dce4f2", roughness: .95, side: THREE.DoubleSide }),
-    trim: new THREE.MeshStandardMaterial({ color: "#3a3d45", roughness: .8 })
-  };
-  return cache;
+let cache = {}, region = "korea";
+const STYLES = {
+  korea: ["#e8e4dc", "#b9795f", "#f4f1ea", 2], japan: ["#e6e6e2", "#c9c4bb", "#8d9499", 2],
+  europe: ["#e6d3ae", "#d9b48f", "#f6efe0", 1], america: ["#9c4f3c", "#c2a58a", "#e8e0d4", 1],
+  desert: ["#d8bd8f", "#e6d2ab", "#9a7b55", 1], other: ["#cfc9bd", "#b58a70", "#eee8dc", 1]
+};
+export function setRegion({ lat, lon }) {
+  region = lat > 33 && lat < 39 && lon > 124 && lon < 131 ? "korea" : lat > 30 && lat < 46 && lon >= 129 && lon < 146 ? "japan" : lat > 35 && lat < 71 && lon > -11 && lon < 40 ? "europe" : lat > 12 && lat < 35 && lon > -17 && lon < 60 ? "desert" : lon > -170 && lon < -30 ? "america" : "other";
 }
-// 외곽선을 따라 벽을 세웁니다. 창문 크기는 건물 크기와 상관없이 일정합니다.
+function materials() {
+  if (!cache[region]) {
+    const [a, b, frame, shape] = STYLES[region];
+    cache[region] = { brick: [facade(b, frame, false, shape), facade(b, frame, false, shape + 2)], stone: [facade(a, frame, false, shape), facade(a, frame, false, shape + 4)], glass: [facade("#7d99ac", "#d5dde3", true, 5), facade("#5e7484", "#aab6bf", true, 6)], shops: [storefront(0), storefront(1), storefront(2)], snow: new THREE.MeshStandardMaterial({ color: "#dce4f2", roughness: .95, side: THREE.DoubleSide }), trim: new THREE.MeshStandardMaterial({ color: "#3a3d45", roughness: .8 }) };
+  }
+  return cache[region];
+}\n// 외곽선을 따라 벽을 세웁니다. 창문 크기는 건물 크기와 상관없이 일정합니다.
 function walls(pts, from, to, offset, floorSpan, mat, parent) {
   const position = [], uv = [];
   let run = offset;
@@ -329,7 +333,7 @@ function addBuilding(way, origin, index, buildings, architecture) {
   const area = polygonArea(pts);
   if (pts.length >= 4) pts = roundPolygonCorners(pts, Math.min(1.5, Math.sqrt(area) * .035), 4);
   if (area < 8 || area > 40000) return;
-  const tags = way.tags || {}, type = category(tags), m = materials();
+  const center = pts.reduce((sum,p)=>[sum[0]+p[0]/pts.length,sum[1]+p[1]/pts.length],[0,0]);\n  if (onLandmark(center[0], center[1], origin)) return;\n  const tags = way.tags || {}, type = category(tags), m = materials();
   if (!palettes[type]) return;
 
   const levels = parseFloat(tags["building:levels"]);
@@ -438,7 +442,7 @@ function addStreetLife(scene, roads, groundHeightAt = () => 0, mobileQuality = f
     const route = road.points;
     const segment = Math.min(route.length - 2, Math.floor(seeded(index + 19) * (route.length - 1)));
     vehicle.position.set(route[segment][0], groundHeightAt(route[segment][0], route[segment][1]) + (isBus ? 0 : .12), route[segment][1]);
-    life.add(vehicle);
+    life.add(vehicle);\n    if (isBus) upgradeBus(vehicle); else upgradeCar(vehicle, index);
     if (!isBus) upgradeCar(vehicle, index);
     cars.push({ mesh: vehicle, route, segment, t: seeded(index + 43), speed: (isBus ? 3.1 : 4.2) + seeded(index + 67) * (isBus ? 1.2 : 2.4), direction: index % 2 ? 1 : -1 });
   });
