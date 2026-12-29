@@ -351,7 +351,7 @@ function addBuilding(way, origin, index, buildings, architecture) {
     (roofShape !== "flat" ? Math.min(3.5, height * .12) : 0), 0, Math.min(12, height * .3));
   const wallTop = Math.max(minHeight + 1, height - roofHeight);
   const materialTag = String(tags["building:material"] || tags.material || "").toLowerCase();
-  const isGlass = /glass|curtain_wall/.test(materialTag) || type === "commercial" || height > 45;
+  const isGlass = /glass|curtain_wall/.test(materialTag) || type === "commercial" || height > 60;
   const style = isGlass ? m.glass : /brick/.test(materialTag) ? m.brick :
     /stone|concrete/.test(materialTag) ? m.stone :
     seeded(index + 2) < .5 ? m.brick : m.stone;
