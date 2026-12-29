@@ -104,7 +104,8 @@ export default function RealCityView({ location, onStatus }) {
       buildCity(scene,worldLocation,abort.signal,msg=>{loading.textContent=msg;})
         .then(result=>{
           if(disposed||!result)return;
-          snapToRoads(scene, result.roads);\n          addLandmarks(scene, worldLocation, result.groundHeightAt);
+          snapToRoads(scene, result.roads);
+          addLandmarks(scene, worldLocation, result.groundHeightAt);
           avatar=makeAvatar(scene);simulation=result.simulation;groundHeightAt=result.groundHeightAt||null;realWorld=applyRealWorld(scene,worldLocation,result,abort.signal,onStatus);
           const spawnRoad=result.roads.find(r=>r.width>=4);
           const spawn=spawnRoad?.points[Math.floor((spawnRoad.points.length-1)*.5)]||[0,0];
