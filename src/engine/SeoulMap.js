@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { plantTrees, makeShelter, makeCar } from "./Models";
-import { upgradeCar } from "./Vehicles";\nimport { onLandmark } from "./Landmarks";
+import { upgradeCar } from "./Vehicles";
+import { onLandmark } from "./Landmarks";
 
 const DATASET = "https://huggingface.co/datasets/ddangkong/dusk-sky-seoul-map/resolve/main";
 const LAYER_COLORS = [
