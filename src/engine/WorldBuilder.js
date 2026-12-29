@@ -389,13 +389,6 @@ function addPark(way, origin, parks) {
   const shape = shapeFrom(pts), mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide }));
   mesh.rotation.x = -Math.PI / 2; mesh.position.y = .035; parks.add(mesh);
 }
-function currentSeason() {
-  const month = new Date().getMonth() + 1;
-  if (month >= 3 && month <= 5) return "spring";
-  if (month >= 6 && month <= 8) return "summer";
-  if (month >= 9 && month <= 11) return "autumn";
-  return "winter";
-}
 function addTrees(scene, roads, parks, buildings, mobileQuality = false) {
   const treeGroup = new THREE.Group(); scene.add(treeGroup);
   const records = [];
